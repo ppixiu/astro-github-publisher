@@ -1,0 +1,9 @@
+{
+  "id": "obs-astro-pub-github",
+  "name": "Astro GitHub Publisher",
+  "version": "1.0.0",
+  "minAppVersion": "1.4.0",
+  "description": "Publish Obsidian notes and local attachments to an Astro GitHub repository with automatic collection config detection and smart frontmatter mapping.",
+  "author": "Obsidian Astro Publisher",
+  "isDesktopOnly": false
+}

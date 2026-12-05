@@ -1,0 +1,194 @@
+.astro-pub-settings .astro-pub-info-box {
+  padding: 10px 12px;
+  border-radius: 6px;
+  background-color: var(--background-secondary);
+  margin-bottom: 12px;
+  font-size: 0.9em;
+}
+
+.astro-pub-warn-text {
+  color: var(--text-warning, #d97706);
+  font-size: 0.88em;
+  margin-top: 6px;
+}
+
+.astro-pub-error-text {
+  color: var(--text-error);
+  font-size: 0.88em;
+  margin-top: 4px;
+}
+
+.astro-pub-muted-text {
+  color: var(--text-muted);
+  font-size: 0.88em;
+  margin-top: 4px;
+}
+
+.astro-pub-subheading {
+  font-weight: 600;
+  margin: 10px 0 6px;
+}
+
+.astro-pub-schema-table-wrap {
+  margin-bottom: 16px;
+  overflow-x: auto;
+}
+
+.astro-pub-schema-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88em;
+}
+
+.astro-pub-schema-table th,
+.astro-pub-schema-table td {
+  border: 1px solid var(--background-modifier-border);
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.astro-pub-schema-table th {
+  background-color: var(--background-secondary);
+}
+
+.astro-pub-desc-input {
+  width: 100%;
+  min-width: 160px;
+}
+
+.astro-pub-form-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.astro-pub-form-header h3 {
+  margin: 0;
+}
+
+.astro-pub-ai-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.astro-pub-rules-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.astro-pub-rule-row {
+  display: grid;
+  grid-template-columns: 110px 120px 160px 1fr auto auto auto;
+  gap: 6px;
+  align-items: center;
+  padding: 8px;
+  border-radius: 6px;
+  background-color: var(--background-secondary);
+}
+
+.astro-pub-inline-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.85em;
+  white-space: nowrap;
+}
+
+.astro-pub-modal .astro-pub-slug-status {
+  margin-bottom: 12px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background-color: var(--background-secondary);
+}
+
+.astro-pub-target-path {
+  font-family: var(--font-monospace);
+  font-size: 0.85em;
+  word-break: break-all;
+}
+
+.astro-pub-badge-overwrite {
+  color: var(--text-accent);
+  font-size: 0.88em;
+  margin-top: 4px;
+  font-weight: 500;
+}
+
+.astro-pub-badge-new {
+  color: var(--text-success, #16a34a);
+  font-size: 0.88em;
+  margin-top: 4px;
+  font-weight: 500;
+}
+
+.astro-pub-field-row {
+  margin-bottom: 12px;
+}
+
+.astro-pub-field-header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+.astro-pub-field-name {
+  font-weight: 600;
+}
+
+.astro-pub-field-type {
+  font-family: var(--font-monospace);
+  font-size: 0.8em;
+  color: var(--text-muted);
+}
+
+.astro-pub-source-badge {
+  margin-left: auto;
+  font-size: 0.75em;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background-color: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+
+.astro-pub-source-badge.source-missing {
+  color: var(--text-error);
+}
+
+.astro-pub-input {
+  width: 100%;
+}
+
+.astro-pub-textarea {
+  resize: vertical;
+}
+
+.astro-pub-checkbox-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.astro-pub-field-error {
+  color: var(--text-error);
+  font-size: 0.82em;
+  margin-top: 2px;
+}
+
+.astro-pub-attachment-list {
+  font-size: 0.86em;
+  padding-left: 18px;
+}
+
+.astro-pub-modal-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px solid var(--background-modifier-border);
+}

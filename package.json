@@ -1,8 +1,13 @@
 {
-  "name": "obs-astro-pub-github",
+  "name": "astro-github-publisher",
   "version": "1.0.0",
-  "description": "Publish Obsidian notes to an Astro GitHub repository with automatic collection schema detection and smart frontmatter mapping.",
+  "description": "Publish notes and local attachments to an Astro GitHub repository with automatic collection schema detection and smart frontmatter mapping.",
   "main": "main.js",
+  "author": "ppixiu",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ppixiu/astro-github-publisher.git"
+  },
   "scripts": {
     "dev": "node esbuild.config.mjs",
     "build": "tsc -noEmit && node esbuild.config.mjs production",

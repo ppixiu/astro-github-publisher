@@ -1,38 +1,36 @@
-# Astro GitHub Publisher (Obsidian Plugin)
+# Astro GitHub Publisher
 
-将当前 Obsidian 笔记及本地附件一键发布到 Astro GitHub 仓库的 Obsidian 插件。
+Publish notes and local attachments directly to an Astro GitHub repository with automatic Content Collection schema detection, smart frontmatter mapping, and optional OpenAI-compatible AI generation.
 
-## 核心功能
+将当前 Obsidian 笔记及本地附件一键发布到 Astro GitHub 仓库的插件，支持自动识别仓库集合配置、智能 Frontmatter 对齐与规则填充、AI 辅助生成以及同标题覆盖更新。
 
-1. **GitHub 凭证配置与连接检测**
-   - 在插件设置中配置 GitHub Personal Access Token（需仓库 Contents 读写权限）、Owner、Repository、目标分支。
-   - 支持一键测试仓库连接与写入权限。
+## Features / 核心功能
 
-2. **自动识别 Astro 仓库配置 (`defineCollection`)**
-   - 自动检测 `astro.config.*` 与 `src/content.config.*`（Astro 5）或 `src/content/config.*`（Astro 4）。
-   - 解析所有 `defineCollection(...)` 定义、自动识别目标目录（`glob({ base })` 或 `src/content/<name>`），并提取 Zod `schema` 字段（类型、必填项、默认值、枚举、图片 `image()` 等）。
-   - 支持用户切换选择目标文章 `define` 集合及自定义目录覆盖。
+- **GitHub Integration & Atomic Commits**: Uses GitHub REST & Git Data APIs to bundle `index.md` and all referenced local attachments into a single atomic commit.
+- **Automatic Astro Config Detection**: Automatically scans `astro.config.*` and `src/content.config.*` / `src/content/config.*` (including cross-file imported schemas and `tsconfig.json` path aliases), extracts `defineCollection` directories and Zod `schema` fields.
+- **Smart Frontmatter Mapping & Auto-Fill Rules**: Matches existing frontmatter keys and common aliases, infers defaults (title, excerpt, dates, inline `#tags`, first image), and supports configurable rules (`pinyinSlug`, `titleSlug`, `shortHash`, `folderName`, `wordCount`, `readingTime`, `template`, etc.).
+- **Optional OpenAI-Compatible AI Generation**: Configure any OpenAI-compatible Base URL & API Key, fetch available models, configure reasoning effort (`low` / `medium` / `high`), customize per-field descriptions, and manually trigger AI frontmatter generation inside the Publish modal.
+- **Clean Unique Directories & Overwrite Updates**: Each article is placed in `<collectionDir>/<unique-slug>/index.md` with spaces and special characters escaped. Re-publishing a post with the same title overwrites the existing directory cleanly and removes stale attachments.
+- **Astro-Compatible Markdown Conversion**: Resolves `![[...]]` and local `![](...)` attachments to relative `./filename.ext`, strips `%%comments%%` and `^block-ids`, converts `==highlights==` and `> [!callout]` blocks, and preserves code blocks intact.
 
-3. **Frontmatter 智能匹配与自动填充规则**
-   - **智能判断**：根据笔记已有 frontmatter（支持精确匹配与常见别名匹配，如 `date` → `pubDate`、`summary` → `description`、`cover` → `heroImage`）、笔记标题/首段摘要/首张图片/行内标签等进行自动推断与类型转换校验。
-   - **自动填充规则**：可在设置中配置全局或按集合生效的规则（来自 Frontmatter 字段、标题、创建/修改/当前日期、首段摘要、首张图片、固定值或 `{{...}}` 模板）。
-   - **手动填写与确认**：发布弹窗中展示每个字段的来源标记，支持手动修改或补全必填项。
+## Network & Privacy Disclosure / 联网与隐私说明
 
-4. **唯一无特殊字符目录 & 附件打包 & 覆盖更新**
-   - 每篇文章在目标集合目录下生成一个不含空格和特殊字符的唯一目录（默认保留原标题中的文字并把空格和特殊字符转义为 `-`，也支持在设置中切换为拼音模式），文章以 `index.md` 存放在该目录下。
-   - 自动提取正文和 frontmatter 图片字段中引用的本地附件（`![[...]]`、`![...](...)`），对附件文件名同样做无空格/特殊字符清洗并重写为相对路径 `./xxx.ext` 后一并原子提交。
-   - 仅输出 Astro 原生支持的 Markdown（移除 `%%注释%%`、`^block-id`，转换 `==高亮==`、`> [!callout]`、`[[wikilink]]`，同时完整保留代码块内容）。
-   - **重复发布覆盖更新**：当检测到目标集合下已存在同标题文章目录时，再次发布将覆盖更新该目录（并可自动清理不再引用的旧附件）。
+This plugin makes network requests only when explicitly configured and triggered by the user:
+1. **GitHub API (`https://api.github.com`)**: Used to test repository access, read Astro configuration files, inspect existing article titles, and commit published notes/attachments using your configured GitHub Personal Access Token.
+2. **OpenAI-Compatible API (User-Configured URL, Optional)**: Only called when you manually click "获取模型列表" (Fetch Models) in Settings or trigger AI frontmatter generation in the Publish modal.
 
-## 安装与构建
+All credentials (GitHub Token and optional AI API Key) are stored locally in Obsidian's plugin data (`data.json`) and are never sent to any third-party server other than the endpoints you configure.
 
+## Installation / 安装方式
+
+### Manual Installation / 手动安装
+1. Download `main.js`, `manifest.json`, and `styles.css` from the latest [GitHub Release](https://github.com/ppixiu/astro-github-publisher/releases).
+2. Copy them into `<your-vault>/.obsidian/plugins/astro-github-publisher/`.
+3. Enable **Astro GitHub Publisher** in Obsidian **Settings → Community plugins**.
+
+### Build from Source / 从源码构建
 ```bash
 npm install
-npm run build
 npm test
+npm run build
 ```
-
-将以下文件复制到你的 Obsidian 仓库 `.obsidian/plugins/obs-astro-pub-github/` 目录中并启用插件：
-- `manifest.json`
-- `main.js`
-- `styles.css`

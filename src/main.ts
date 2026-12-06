@@ -1,7 +1,6 @@
 import {
   getLanguage,
   MarkdownView,
-  moment,
   Notice,
   Plugin,
   setTooltip,
@@ -23,11 +22,10 @@ const CMD_REFRESH_ID = "refresh-astro-repo-config";
 export default class AstroGitHubPublisherPlugin extends Plugin {
   settings: PluginSettings = DEFAULT_SETTINGS;
   private ribbonIconEl: HTMLElement | null = null;
+  private commandsRegistered = false;
 
   getStrings(): LocaleStrings {
-    const appLang =
-      typeof getLanguage === "function" ? getLanguage() : moment.locale();
-    return getLocaleStrings(this.settings.language, appLang);
+    return getLocaleStrings(this.settings.language, getLanguage());
   }
 
   async onload(): Promise<void> {
@@ -65,10 +63,11 @@ export default class AstroGitHubPublisherPlugin extends Plugin {
   registerCommands(): void {
     const strings = this.getStrings();
 
-    if (typeof this.removeCommand === "function") {
+    if (this.commandsRegistered) {
       this.removeCommand(CMD_PUBLISH_ID);
       this.removeCommand(CMD_REFRESH_ID);
     }
+    this.commandsRegistered = true;
 
     if (this.ribbonIconEl) {
       setTooltip(this.ribbonIconEl, strings.ribbonPublish);

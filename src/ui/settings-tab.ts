@@ -377,70 +377,10 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
     if (languageChanged) {
       this.plugin.registerCommands();
       window.requestAnimationFrame(() => {
-        this.refreshTab();
+        this.update();
       });
     }
     return savePromise;
-  }
-
-  /**
-   * Imperative fallback for Obsidian versions older than 1.13.0.
-   */
-  display(): void {
-    this.renderLegacyTab();
-  }
-
-  private refreshTab(): void {
-    if (typeof this.update === "function" && this.settingItems?.length > 0) {
-      this.update();
-    } else {
-      this.renderLegacyTab();
-    }
-  }
-
-  private renderLegacyTab(): void {
-    const { containerEl } = this;
-    const t = this.plugin.getStrings();
-    const prevScrollTop = containerEl.scrollTop;
-
-    containerEl.empty();
-    containerEl.addClass("astro-pub-settings");
-
-    new Setting(containerEl).setName(t.settingsTitle).setHeading();
-
-    this.renderGeneralSection(containerEl);
-    this.renderGitHubSection(containerEl);
-    this.renderAstroConfigSection(containerEl);
-    this.renderAutoFillRulesSection(containerEl);
-    this.renderAISection(containerEl);
-    this.renderPublishOptionsSection(containerEl);
-
-    if (prevScrollTop > 0) {
-      window.requestAnimationFrame(() => {
-        containerEl.scrollTop = prevScrollTop;
-      });
-    }
-  }
-
-  private renderGeneralSection(containerEl: HTMLElement): void {
-    const t = this.plugin.getStrings();
-    new Setting(containerEl).setName(t.sectionGeneralHeading).setHeading();
-
-    new Setting(containerEl)
-      .setName(t.languageName)
-      .setDesc(t.languageDesc)
-      .addDropdown((dd) => {
-        for (const [val, label] of Object.entries(t.languageOptions)) {
-          dd.addOption(val, label);
-        }
-        dd.setValue(this.plugin.settings.language);
-        dd.onChange((val) => {
-          this.plugin.settings.language = val as LanguageSetting;
-          void this.plugin.saveSettings();
-          this.plugin.registerCommands();
-          this.refreshTab();
-        });
-      });
   }
 
   private attachGitHubActionButtons(setting: Setting): void {
@@ -462,7 +402,7 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
               new Notice(
                 s.noticeConnSuccess(info.fullName, info.defaultBranch, info.canPush)
               );
-              this.refreshTab();
+              this.update();
             } catch (err) {
               new Notice(s.noticeConnFailed((err as Error).message));
             } finally {
@@ -484,7 +424,7 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
               try {
                 const config = await this.plugin.refreshAstroRepoConfig();
                 new Notice(s.noticeDetectSuccess(config.collections.length));
-                this.refreshTab();
+                this.update();
               } catch (err) {
                 new Notice(s.noticeDetectFailed((err as Error).message));
               } finally {
@@ -637,88 +577,6 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
     );
   }
 
-  private renderGitHubSection(containerEl: HTMLElement): void {
-    const t = this.plugin.getStrings();
-    new Setting(containerEl).setName(t.sectionGitHubHeading).setHeading();
-
-    new Setting(containerEl)
-      .setName(t.tokenName)
-      .setDesc(t.tokenDesc)
-      .addText((text) => {
-        text.inputEl.type = "password";
-        text
-          .setPlaceholder(t.tokenPlaceholder)
-          .setValue(this.plugin.settings.github.token)
-          .onChange((value) => {
-            this.plugin.settings.github.token = value.trim();
-            void this.plugin.saveSettings();
-          });
-      });
-
-    new Setting(containerEl)
-      .setName(t.ownerName)
-      .setDesc(t.ownerDesc)
-      .addText((text) =>
-        text
-          .setPlaceholder("octocat")
-          .setValue(this.plugin.settings.github.owner)
-          .onChange((value) => {
-            this.plugin.settings.github.owner = value.trim();
-            void this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(t.repoName)
-      .setDesc(t.repoDesc)
-      .addText((text) =>
-        text
-          .setPlaceholder("my-astro-blog")
-          .setValue(this.plugin.settings.github.repo)
-          .onChange((value) => {
-            this.plugin.settings.github.repo = value.trim();
-            void this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(t.branchName)
-      .setDesc(t.branchDesc)
-      .addText((text) =>
-        text
-          .setPlaceholder("main")
-          .setValue(this.plugin.settings.github.branch)
-          .onChange((value) => {
-            this.plugin.settings.github.branch = value.trim();
-            void this.plugin.saveSettings();
-          })
-      );
-
-    const connSetting = new Setting(containerEl)
-      .setName(t.connTestName)
-      .setDesc(t.connTestDesc);
-    this.attachGitHubActionButtons(connSetting);
-  }
-
-  private renderAstroConfigSection(containerEl: HTMLElement): void {
-    const t = this.plugin.getStrings();
-    new Setting(containerEl).setName(t.sectionAstroHeading).setHeading();
-    this.renderRepoStatusBox(containerEl);
-
-    const repoConfig = this.plugin.settings.repoConfig;
-    if (!repoConfig || repoConfig.collections.length === 0) {
-      return;
-    }
-
-    const colSetting = new Setting(containerEl)
-      .setName(t.defaultCollectionName)
-      .setDesc(t.defaultCollectionDesc);
-    this.attachCollectionSelector(colSetting);
-
-    this.collectionDetailsEl = containerEl.createDiv();
-    this.refreshCollectionDetails();
-  }
-
   private refreshCollectionDetails(): void {
     if (!this.collectionDetailsEl) return;
     this.collectionDetailsEl.empty();
@@ -859,20 +717,6 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
     }
   }
 
-  private renderAutoFillRulesSection(containerEl: HTMLElement): void {
-    const t = this.plugin.getStrings();
-    new Setting(containerEl).setName(t.sectionRulesHeading).setHeading();
-    containerEl.createEl("p", {
-      cls: "setting-item-description",
-      text: t.rulesSectionIntro,
-    });
-
-    this.rulesListEl = containerEl.createDiv({ cls: "astro-pub-rules-list" });
-    this.refreshRulesList();
-
-    this.attachRulesActionButtons(new Setting(containerEl));
-  }
-
   private refreshRulesList(): void {
     if (!this.rulesListEl) return;
     this.rulesListEl.empty();
@@ -980,55 +824,6 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
     });
   }
 
-  private renderAISection(containerEl: HTMLElement): void {
-    const t = this.plugin.getStrings();
-    new Setting(containerEl).setName(t.sectionAIHeading).setHeading();
-
-    new Setting(containerEl)
-      .setName(t.aiBaseUrlName)
-      .setDesc(t.aiBaseUrlDesc)
-      .addText((text) =>
-        text
-          .setPlaceholder("https://api.openai.com/v1")
-          .setValue(this.plugin.settings.ai.baseUrl)
-          .onChange((val) => {
-            this.plugin.settings.ai.baseUrl = val.trim();
-            void this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(t.aiApiKeyName)
-      .setDesc(t.aiApiKeyDesc)
-      .addText((text) => {
-        text.inputEl.type = "password";
-        text
-          .setPlaceholder("sk-xxxxxxxxxxxx")
-          .setValue(this.plugin.settings.ai.apiKey)
-          .onChange((val) => {
-            this.plugin.settings.ai.apiKey = val.trim();
-            void this.plugin.saveSettings();
-          });
-      });
-
-    this.aiModelSectionEl = containerEl.createDiv();
-    this.refreshAIModelControls();
-
-    new Setting(containerEl)
-      .setName(t.aiReasoningName)
-      .setDesc(t.aiReasoningDesc)
-      .addDropdown((dd) => {
-        for (const [val, label] of Object.entries(t.aiReasoningOptions)) {
-          dd.addOption(val, label);
-        }
-        dd.setValue(this.plugin.settings.ai.reasoningEffort);
-        dd.onChange((val) => {
-          this.plugin.settings.ai.reasoningEffort = val as ReasoningEffort;
-          void this.plugin.saveSettings();
-        });
-      });
-  }
-
   private refreshAIModelControls(): void {
     if (!this.aiModelSectionEl) return;
     const t = this.plugin.getStrings();
@@ -1037,90 +832,5 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
       .setName(t.aiModelName)
       .setDesc(t.aiModelDesc);
     this.attachAIModelControls(modelSetting);
-  }
-
-  private renderPublishOptionsSection(containerEl: HTMLElement): void {
-    const t = this.plugin.getStrings();
-    new Setting(containerEl).setName(t.sectionPublishHeading).setHeading();
-
-    new Setting(containerEl)
-      .setName(t.preserveExtraName)
-      .setDesc(t.preserveExtraDesc)
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.publishOptions.preserveExtraFrontmatter)
-          .onChange((val) => {
-            this.plugin.settings.publishOptions.preserveExtraFrontmatter = val;
-            void this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(t.cleanupStaleName)
-      .setDesc(t.cleanupStaleDesc)
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.publishOptions.cleanupStaleAttachments)
-          .onChange((val) => {
-            this.plugin.settings.publishOptions.cleanupStaleAttachments = val;
-            void this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(t.slugModeName)
-      .setDesc(t.slugModeDesc)
-      .addDropdown((dd) => {
-        for (const [val, label] of Object.entries(t.slugModeOptions)) {
-          dd.addOption(val, label);
-        }
-        dd.setValue(this.plugin.settings.publishOptions.slugMode);
-        dd.onChange((val) => {
-          this.plugin.settings.publishOptions.slugMode = val as "preserve" | "pinyin";
-          void this.plugin.saveSettings();
-        });
-      });
-
-    new Setting(containerEl)
-      .setName(t.includeHashName)
-      .setDesc(t.includeHashDesc)
-      .addToggle((toggle) =>
-        toggle
-          .setValue(this.plugin.settings.publishOptions.includeHashSuffix)
-          .onChange((val) => {
-            this.plugin.settings.publishOptions.includeHashSuffix = val;
-            void this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(t.calloutModeName)
-      .setDesc(t.calloutModeDesc)
-      .addDropdown((dd) => {
-        for (const [val, label] of Object.entries(t.calloutModeOptions)) {
-          dd.addOption(val, label);
-        }
-        dd.setValue(this.plugin.settings.publishOptions.calloutMode);
-        dd.onChange((val) => {
-          this.plugin.settings.publishOptions.calloutMode = val as
-            | "blockquote"
-            | "gfm-alert"
-            | "keep";
-          void this.plugin.saveSettings();
-        });
-      });
-
-    new Setting(containerEl)
-      .setName(t.commitTemplateName)
-      .setDesc(t.commitTemplateDesc)
-      .addText((text) =>
-        text
-          .setValue(this.plugin.settings.publishOptions.commitMessageTemplate)
-          .onChange((val) => {
-            this.plugin.settings.publishOptions.commitMessageTemplate =
-              val || "publish: {{collection}}/{{slug}} ({{title}})";
-            void this.plugin.saveSettings();
-          })
-      );
   }
 }

@@ -48,6 +48,14 @@ export function normalizeOpenAIBaseUrl(rawUrl: string): string {
   return trimmed;
 }
 
+function tryParsePlainObject(text: string): Record<string, unknown> | null {
+  const parsed = JSON.parse(text) as unknown;
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    return parsed as Record<string, unknown>;
+  }
+  return null;
+}
+
 /**
  * Extract JSON object from LLM output, stripping optional `<think>...</think>` blocks
  * and Markdown code fences.
@@ -59,10 +67,8 @@ export function extractJsonObjectFromText(rawText: string): Record<string, unkno
   const candidate = (fenceMatch ? fenceMatch[1] : withoutThink).trim();
 
   try {
-    const parsed = JSON.parse(candidate);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
+    const direct = tryParsePlainObject(candidate);
+    if (direct) return direct;
   } catch {
     // Fall through to brace extraction
   }
@@ -71,10 +77,8 @@ export function extractJsonObjectFromText(rawText: string): Record<string, unkno
   const lastBrace = candidate.lastIndexOf("}");
   if (firstBrace >= 0 && lastBrace > firstBrace) {
     const slice = candidate.slice(firstBrace, lastBrace + 1);
-    const parsed = JSON.parse(slice);
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-      return parsed as Record<string, unknown>;
-    }
+    const extracted = tryParsePlainObject(slice);
+    if (extracted) return extracted;
   }
 
   throw new Error("AI response did not contain a valid JSON object.");

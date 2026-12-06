@@ -64,7 +64,11 @@ export class AstroPublishModal extends Modal {
     super(app);
   }
 
-  async onOpen(): Promise<void> {
+  onOpen(): void {
+    void this.initializeModal();
+  }
+
+  private async initializeModal(): Promise<void> {
     const { contentEl } = this;
     contentEl.empty();
     contentEl.addClass("astro-pub-modal");
@@ -157,14 +161,16 @@ export class AstroPublishModal extends Modal {
           dd.addOption(c.name, `${c.name} → ${dir}`);
         }
         dd.setValue(this.selectedCollectionName);
-        dd.onChange(async (val) => {
-          this.selectedCollectionName = val;
-          this.plugin.settings.selectedCollection = val;
-          await this.plugin.saveSettings();
-          this.slugManuallyEdited = false;
-          this.existingFolderMap = null;
-          this.recomputeForCollection();
-          await this.refreshRepoFolderState();
+        dd.onChange((val) => {
+          void (async () => {
+            this.selectedCollectionName = val;
+            this.plugin.settings.selectedCollection = val;
+            await this.plugin.saveSettings();
+            this.slugManuallyEdited = false;
+            this.existingFolderMap = null;
+            this.recomputeForCollection();
+            await this.refreshRepoFolderState();
+          })();
         });
       });
   }
@@ -378,9 +384,9 @@ export class AstroPublishModal extends Modal {
       const row = this.formContainerEl.createDiv({ cls: "astro-pub-field-row" });
 
       const header = row.createDiv({ cls: "astro-pub-field-header" });
-      const labelEl = header.createEl("span", { cls: "astro-pub-field-name" });
+      const labelEl = header.createSpan({ cls: "astro-pub-field-name" });
       labelEl.setText(`${field.name}${field.required ? " *" : ""}`);
-      header.createEl("span", {
+      header.createSpan({
         cls: "astro-pub-field-type",
         text: field.enumValues
           ? `enum(${field.enumValues.join("|")})`
@@ -389,7 +395,7 @@ export class AstroPublishModal extends Modal {
             : field.type,
       });
 
-      const badge = header.createEl("span", {
+      const badge = header.createSpan({
         cls: `astro-pub-source-badge source-${item.source}`,
         text: SOURCE_BADGE_LABELS[item.source],
       });

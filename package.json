@@ -1,6 +1,6 @@
 {
   "name": "astro-github-publisher",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "Publish notes and local attachments to an Astro GitHub repository with automatic collection schema detection and smart frontmatter mapping.",
   "main": "main.js",
   "author": "ppixiu",
@@ -23,7 +23,6 @@
   "license": "MIT",
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "builtin-modules": "^4.0.0",
     "esbuild": "^0.24.0",
     "obsidian": "^1.7.2",
     "typescript": "^5.6.2",

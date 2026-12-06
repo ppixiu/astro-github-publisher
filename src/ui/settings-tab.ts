@@ -1,4 +1,10 @@
-import { App, Notice, PluginSettingTab, Setting } from "obsidian";
+import {
+  App,
+  Notice,
+  PluginSettingTab,
+  Setting,
+  type SettingDefinitionItem,
+} from "obsidian";
 import { DEFAULT_AUTO_FILL_RULES } from "../settings-defaults";
 import type AstroGitHubPublisherPlugin from "../main";
 import type {
@@ -57,14 +63,363 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
     super(app, plugin);
   }
 
+  /**
+   * Declarative settings API (Obsidian 1.13.0+) for native settings search and rendering.
+   */
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    const repoConfig = this.plugin.settings.repoConfig;
+    const hasCollections = Boolean(repoConfig && repoConfig.collections.length > 0);
+
+    return [
+      {
+        type: "group",
+        id: "github-config",
+        heading: "1. GitHub 仓库与凭证",
+        items: [
+          {
+            name: "GitHub Personal Access Token",
+            desc: "需要仓库读写权限 (Contents: Read and write)。",
+            aliases: ["token", "pat", "github"],
+            render: (setting) => {
+              setting.addText((text) => {
+                text.inputEl.type = "password";
+                text
+                  .setPlaceholder("ghp_xxxxxxxxxxxx 或 github_pat_xxxx")
+                  .setValue(this.plugin.settings.github.token)
+                  .onChange((value) => {
+                    this.plugin.settings.github.token = value.trim();
+                    void this.plugin.saveSettings();
+                  });
+              });
+            },
+          },
+          {
+            name: "仓库所有者 (Owner)",
+            desc: "GitHub 用户名或组织名。",
+            control: {
+              type: "text",
+              key: "github.owner",
+              placeholder: "octocat",
+            },
+          },
+          {
+            name: "仓库名称 (Repository)",
+            desc: "Astro 博客代码仓库名。",
+            control: {
+              type: "text",
+              key: "github.repo",
+              placeholder: "my-astro-blog",
+            },
+          },
+          {
+            name: "目标分支 (Branch)",
+            desc: "发布文章提交的目标分支（留空默认使用仓库默认分支）。",
+            control: {
+              type: "text",
+              key: "github.branch",
+              placeholder: "main",
+            },
+          },
+          {
+            name: "连接测试与仓库检测",
+            desc: "验证 GitHub 凭证并自动识别 Astro 内容集合配置。",
+            aliases: ["test", "detect", "astro"],
+            render: (setting) => {
+              this.attachGitHubActionButtons(setting);
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        id: "astro-collections",
+        heading: "2. Astro 集合 (define) 与 Schema 字段配置",
+        items: [
+          {
+            name: "仓库识别状态",
+            searchable: false,
+            render: (setting) => {
+              setting.settingEl.empty();
+              setting.settingEl.addClass("astro-pub-full-row");
+              this.renderRepoStatusBox(setting.settingEl);
+            },
+          },
+          {
+            name: "默认文章集合 (define)",
+            desc: "选择仓库中 defineCollection 定义的目标文章集合。",
+            visible: () => hasCollections,
+            render: (setting) => {
+              this.attachCollectionSelector(setting);
+            },
+          },
+          {
+            name: "集合目录与 Schema 字段描述",
+            desc: "覆盖目标目录并为字段自定义 AI 描述。",
+            aliases: ["schema", "frontmatter", "directory"],
+            visible: () => hasCollections,
+            render: (setting) => {
+              setting.settingEl.empty();
+              setting.settingEl.addClass("astro-pub-full-row");
+              this.collectionDetailsEl = setting.settingEl.createDiv();
+              this.refreshCollectionDetails();
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        id: "autofill-rules",
+        heading: "3. Frontmatter 自动填充规则",
+        items: [
+          {
+            name: "自动填充规则列表",
+            desc: "支持为 id/slug 等字段配置拼音 URL Slug、字数/阅读时间、模板表达式等。",
+            aliases: ["rules", "autofill", "pinyin", "slug"],
+            render: (setting) => {
+              setting.settingEl.empty();
+              setting.settingEl.addClass("astro-pub-full-row");
+              setting.settingEl.createDiv({
+                cls: "setting-item-description astro-pub-block-desc",
+                text: "当笔记原有 frontmatter 与目标字段不完全一致时，插件会先进行智能别名匹配，再按以下规则自动填充。支持为 id/slug 等字段配置拼音 URL Slug、字数/阅读时间、模板表达式等。",
+              });
+              this.rulesListEl = setting.settingEl.createDiv({
+                cls: "astro-pub-rules-list",
+              });
+              this.refreshRulesList();
+              const actionsWrap = setting.settingEl.createDiv();
+              this.attachRulesActionButtons(new Setting(actionsWrap));
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        id: "ai-settings",
+        heading: "4. AI 自动生成 Frontmatter (OpenAI 兼容)",
+        items: [
+          {
+            name: "API Base URL",
+            desc: "OpenAI 兼容接口地址，例如 https://api.openai.com/v1 或第三方兼容端点。",
+            control: {
+              type: "text",
+              key: "ai.baseUrl",
+              placeholder: "https://api.openai.com/v1",
+            },
+          },
+          {
+            name: "API Key",
+            desc: "用于鉴权的 Bearer Key（本地无鉴权模型如 Ollama 可留空）。",
+            aliases: ["openai", "apikey"],
+            render: (setting) => {
+              setting.addText((text) => {
+                text.inputEl.type = "password";
+                text
+                  .setPlaceholder("sk-xxxxxxxxxxxx")
+                  .setValue(this.plugin.settings.ai.apiKey)
+                  .onChange((val) => {
+                    this.plugin.settings.ai.apiKey = val.trim();
+                    void this.plugin.saveSettings();
+                  });
+              });
+            },
+          },
+          {
+            name: "模型名称 (Model)",
+            desc: "点击「获取模型列表」自动拉取可用模型，也可直接在右侧手动输入模型 ID。",
+            aliases: ["model", "gpt", "deepseek"],
+            render: (setting) => {
+              setting.settingEl.empty();
+              setting.settingEl.addClass("astro-pub-full-row");
+              this.aiModelSectionEl = setting.settingEl.createDiv();
+              this.refreshAIModelControls();
+            },
+          },
+          {
+            name: "思考深度 (Reasoning Effort)",
+            desc: "适用于支持 reasoning_effort 参数的推理模型；选择「不启用」则不发送该参数。",
+            control: {
+              type: "dropdown",
+              key: "ai.reasoningEffort",
+              options: {
+                none: "不启用 (默认)",
+                low: "低 (low)",
+                medium: "中 (medium)",
+                high: "高 (high)",
+              },
+            },
+          },
+        ],
+      },
+      {
+        type: "group",
+        id: "publish-options",
+        heading: "5. Markdown 转换与目录规则",
+        items: [
+          {
+            name: "保留未在 Schema 中声明的 Frontmatter 字段",
+            desc: "关闭时仅输出目标 Astro schema 识别的字段，避免校验报错。",
+            control: {
+              type: "toggle",
+              key: "publishOptions.preserveExtraFrontmatter",
+            },
+          },
+          {
+            name: "覆盖更新时清理旧附件",
+            desc: "重复发布覆盖文章目录时，自动移除该目录下不再引用的旧附件。",
+            control: {
+              type: "toggle",
+              key: "publishOptions.cleanupStaleAttachments",
+            },
+          },
+          {
+            name: "目录与附件命名规则",
+            desc: "默认保留原标题中的文字（如中文、英文、数字），仅将空格和特殊字符转义为连字符 (-)。",
+            control: {
+              type: "dropdown",
+              key: "publishOptions.slugMode",
+              options: {
+                preserve: "保留原标题字符，仅转义特殊字符与空格 (默认)",
+                pinyin: "中文转拼音 (纯 ASCII)",
+              },
+            },
+          },
+          {
+            name: "目录名固定附加短哈希",
+            desc: "默认仅在出现同目录名冲突或纯非字母标题时附加哈希；开启后所有文章目录都会附加确定性短哈希（同标题仍保持一致并覆盖更新）。",
+            control: {
+              type: "toggle",
+              key: "publishOptions.includeHashSuffix",
+            },
+          },
+          {
+            name: "Obsidian Callout 转换方式",
+            desc: "将 `> [!note]` 转换为 Astro 原生支持的 Markdown 格式。",
+            control: {
+              type: "dropdown",
+              key: "publishOptions.calloutMode",
+              options: {
+                blockquote: "标准引用块 (> **Note: 标题**)",
+                "gfm-alert": "GFM Alert (> [!NOTE])",
+                keep: "保持原样",
+              },
+            },
+          },
+          {
+            name: "Commit 提交信息模板",
+            desc: "支持变量: {{collection}}, {{slug}}, {{title}}",
+            control: {
+              type: "text",
+              key: "publishOptions.commitMessageTemplate",
+              placeholder: "publish: {{collection}}/{{slug}} ({{title}})",
+            },
+          },
+        ],
+      },
+    ];
+  }
+
+  getControlValue(key: string): unknown {
+    const s = this.plugin.settings;
+    switch (key) {
+      case "github.owner":
+        return s.github.owner;
+      case "github.repo":
+        return s.github.repo;
+      case "github.branch":
+        return s.github.branch;
+      case "ai.baseUrl":
+        return s.ai.baseUrl;
+      case "ai.model":
+        return s.ai.model;
+      case "ai.reasoningEffort":
+        return s.ai.reasoningEffort;
+      case "publishOptions.preserveExtraFrontmatter":
+        return s.publishOptions.preserveExtraFrontmatter;
+      case "publishOptions.cleanupStaleAttachments":
+        return s.publishOptions.cleanupStaleAttachments;
+      case "publishOptions.slugMode":
+        return s.publishOptions.slugMode;
+      case "publishOptions.includeHashSuffix":
+        return s.publishOptions.includeHashSuffix;
+      case "publishOptions.calloutMode":
+        return s.publishOptions.calloutMode;
+      case "publishOptions.commitMessageTemplate":
+        return s.publishOptions.commitMessageTemplate;
+      default:
+        return undefined;
+    }
+  }
+
+  setControlValue(key: string, value: unknown): Promise<void> {
+    const s = this.plugin.settings;
+    switch (key) {
+      case "github.owner":
+        s.github.owner = String(value ?? "").trim();
+        break;
+      case "github.repo":
+        s.github.repo = String(value ?? "").trim();
+        break;
+      case "github.branch":
+        s.github.branch = String(value ?? "").trim();
+        break;
+      case "ai.baseUrl":
+        s.ai.baseUrl = String(value ?? "").trim();
+        break;
+      case "ai.model":
+        s.ai.model = String(value ?? "").trim();
+        break;
+      case "ai.reasoningEffort":
+        s.ai.reasoningEffort = String(value ?? "none") as ReasoningEffort;
+        break;
+      case "publishOptions.preserveExtraFrontmatter":
+        s.publishOptions.preserveExtraFrontmatter = Boolean(value);
+        break;
+      case "publishOptions.cleanupStaleAttachments":
+        s.publishOptions.cleanupStaleAttachments = Boolean(value);
+        break;
+      case "publishOptions.slugMode":
+        s.publishOptions.slugMode = String(value ?? "preserve") as "preserve" | "pinyin";
+        break;
+      case "publishOptions.includeHashSuffix":
+        s.publishOptions.includeHashSuffix = Boolean(value);
+        break;
+      case "publishOptions.calloutMode":
+        s.publishOptions.calloutMode = String(value ?? "blockquote") as
+          | "blockquote"
+          | "gfm-alert"
+          | "keep";
+        break;
+      case "publishOptions.commitMessageTemplate":
+        s.publishOptions.commitMessageTemplate =
+          String(value ?? "").trim() || "publish: {{collection}}/{{slug}} ({{title}})";
+        break;
+    }
+    return this.plugin.saveSettings();
+  }
+
+  /**
+   * Imperative fallback for Obsidian versions older than 1.13.0.
+   */
   display(): void {
+    this.renderLegacyTab();
+  }
+
+  private refreshTab(): void {
+    if (typeof this.update === "function" && this.settingItems?.length > 0) {
+      this.update();
+    } else {
+      this.renderLegacyTab();
+    }
+  }
+
+  private renderLegacyTab(): void {
     const { containerEl } = this;
     const prevScrollTop = containerEl.scrollTop;
 
     containerEl.empty();
     containerEl.addClass("astro-pub-settings");
 
-    containerEl.createEl("h2", { text: "Astro GitHub Publisher 设置" });
+    new Setting(containerEl).setName("Astro GitHub Publisher 设置").setHeading();
 
     this.renderGitHubSection(containerEl);
     this.renderAstroConfigSection(containerEl);
@@ -73,145 +428,93 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
     this.renderPublishOptionsSection(containerEl);
 
     if (prevScrollTop > 0) {
-      requestAnimationFrame(() => {
+      window.requestAnimationFrame(() => {
         containerEl.scrollTop = prevScrollTop;
       });
     }
   }
 
-  private renderGitHubSection(containerEl: HTMLElement): void {
-    containerEl.createEl("h3", { text: "1. GitHub 仓库与凭证" });
-
-    new Setting(containerEl)
-      .setName("GitHub Personal Access Token")
-      .setDesc("需要仓库读写权限 (Contents: Read and write)。")
-      .addText((text) => {
-        text.inputEl.type = "password";
-        text
-          .setPlaceholder("ghp_xxxxxxxxxxxx 或 github_pat_xxxx")
-          .setValue(this.plugin.settings.github.token)
-          .onChange(async (value) => {
-            this.plugin.settings.github.token = value.trim();
-            await this.plugin.saveSettings();
-          });
-      });
-
-    new Setting(containerEl)
-      .setName("仓库所有者 (Owner)")
-      .setDesc("GitHub 用户名或组织名。")
-      .addText((text) =>
-        text
-          .setPlaceholder("octocat")
-          .setValue(this.plugin.settings.github.owner)
-          .onChange(async (value) => {
-            this.plugin.settings.github.owner = value.trim();
-            await this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName("仓库名称 (Repository)")
-      .setDesc("Astro 博客代码仓库名。")
-      .addText((text) =>
-        text
-          .setPlaceholder("my-astro-blog")
-          .setValue(this.plugin.settings.github.repo)
-          .onChange(async (value) => {
-            this.plugin.settings.github.repo = value.trim();
-            await this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName("目标分支 (Branch)")
-      .setDesc("发布文章提交的目标分支（留空默认使用仓库默认分支）。")
-      .addText((text) =>
-        text
-          .setPlaceholder("main")
-          .setValue(this.plugin.settings.github.branch)
-          .onChange(async (value) => {
-            this.plugin.settings.github.branch = value.trim();
-            await this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName("连接测试与仓库检测")
-      .setDesc("验证 GitHub 凭证并自动识别 Astro 内容集合配置。")
+  private attachGitHubActionButtons(setting: Setting): void {
+    setting
       .addButton((btn) =>
-        btn.setButtonText("测试连接").onClick(async () => {
-          btn.setDisabled(true);
-          btn.setButtonText("测试中...");
-          try {
-            const client = this.plugin.createGitHubClient();
-            const info = await client.testConnection();
-            if (!this.plugin.settings.github.branch) {
-              this.plugin.settings.github.branch = info.defaultBranch;
-              await this.plugin.saveSettings();
+        btn.setButtonText("测试连接").onClick(() => {
+          void (async () => {
+            btn.setDisabled(true);
+            btn.setButtonText("测试中...");
+            try {
+              const client = this.plugin.createGitHubClient();
+              const info = await client.testConnection();
+              if (!this.plugin.settings.github.branch) {
+                this.plugin.settings.github.branch = info.defaultBranch;
+                await this.plugin.saveSettings();
+              }
+              new Notice(
+                `连接成功: ${info.fullName} (默认分支: ${info.defaultBranch}${
+                  info.canPush ? "" : "，注意：无写入权限"
+                })`
+              );
+              this.refreshTab();
+            } catch (err) {
+              new Notice(`连接失败: ${(err as Error).message}`);
+            } finally {
+              btn.setDisabled(false);
+              btn.setButtonText("测试连接");
             }
-            new Notice(
-              `连接成功: ${info.fullName} (默认分支: ${info.defaultBranch}${
-                info.canPush ? "" : "，注意：无写入权限"
-              })`
-            );
-            this.display();
-          } catch (err) {
-            new Notice(`连接失败: ${(err as Error).message}`);
-          } finally {
-            btn.setDisabled(false);
-            btn.setButtonText("测试连接");
-          }
+          })();
         })
       )
       .addButton((btn) =>
         btn
           .setCta()
           .setButtonText("自动识别 Astro 配置")
-          .onClick(async () => {
-            btn.setDisabled(true);
-            btn.setButtonText("识别中...");
-            try {
-              const config = await this.plugin.refreshAstroRepoConfig();
-              new Notice(
-                `识别完成: 发现 ${config.collections.length} 个文章集合 (defineCollection)`
-              );
-              this.display();
-            } catch (err) {
-              new Notice(`识别失败: ${(err as Error).message}`);
-            } finally {
-              btn.setDisabled(false);
-              btn.setButtonText("自动识别 Astro 配置");
-            }
+          .onClick(() => {
+            void (async () => {
+              btn.setDisabled(true);
+              btn.setButtonText("识别中...");
+              try {
+                const config = await this.plugin.refreshAstroRepoConfig();
+                new Notice(
+                  `识别完成: 发现 ${config.collections.length} 个文章集合 (defineCollection)`
+                );
+                this.refreshTab();
+              } catch (err) {
+                new Notice(`识别失败: ${(err as Error).message}`);
+              } finally {
+                btn.setDisabled(false);
+                btn.setButtonText("自动识别 Astro 配置");
+              }
+            })();
           })
       );
   }
 
-  private renderAstroConfigSection(containerEl: HTMLElement): void {
-    containerEl.createEl("h3", { text: "2. Astro 集合 (define) 与 Schema 字段配置" });
-
+  private renderRepoStatusBox(parent: HTMLElement): void {
     const repoConfig = this.plugin.settings.repoConfig;
     if (!repoConfig) {
-      const emptyBox = containerEl.createDiv({ cls: "astro-pub-info-box" });
+      const emptyBox = parent.createDiv({ cls: "astro-pub-info-box" });
       emptyBox.setText(
         "尚未识别仓库配置。请先填写上方 GitHub 凭证并点击「自动识别 Astro 配置」。"
       );
       return;
     }
 
-    const statusBox = containerEl.createDiv({ cls: "astro-pub-info-box" });
-    statusBox.createEl("div", {
+    const statusBox = parent.createDiv({ cls: "astro-pub-info-box" });
+    statusBox.createDiv({
       text: `Astro 仓库: ${repoConfig.isAstroRepo ? "已确认" : "未检测到 astro.config"} | 配置文件: ${
         repoConfig.contentConfigPath ?? "未找到"
       }`,
     });
     if (repoConfig.warnings.length > 0) {
-      const warnEl = statusBox.createEl("div", { cls: "astro-pub-warn-text" });
-      warnEl.setText(`提示: ${repoConfig.warnings.join("；")}`);
+      statusBox.createDiv({
+        cls: "astro-pub-warn-text",
+        text: `提示: ${repoConfig.warnings.join("；")}`,
+      });
     }
+  }
 
-    if (repoConfig.collections.length === 0) {
-      return;
-    }
+  private attachCollectionSelector(setting: Setting): void {
+    const repoConfig = this.plugin.settings.repoConfig;
+    if (!repoConfig || repoConfig.collections.length === 0) return;
 
     const selectedName =
       this.plugin.settings.selectedCollection &&
@@ -224,20 +527,182 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
       void this.plugin.saveSettings();
     }
 
-    new Setting(containerEl)
-      .setName("默认文章集合 (define)")
-      .setDesc("选择仓库中 defineCollection 定义的目标文章集合。")
-      .addDropdown((dropdown) => {
-        for (const col of repoConfig.collections) {
-          dropdown.addOption(col.name, `${col.name} (${col.directory})`);
+    setting.addDropdown((dropdown) => {
+      for (const col of repoConfig.collections) {
+        dropdown.addOption(col.name, `${col.name} (${col.directory})`);
+      }
+      dropdown.setValue(selectedName);
+      dropdown.onChange((value) => {
+        this.plugin.settings.selectedCollection = value;
+        void this.plugin.saveSettings();
+        this.refreshCollectionDetails();
+      });
+    });
+  }
+
+  private attachRulesActionButtons(setting: Setting): void {
+    setting
+      .addButton((btn) =>
+        btn
+          .setCta()
+          .setButtonText("+ 新增规则")
+          .onClick(() => {
+            this.plugin.settings.autoFillRules.push({
+              id: `rule-${Date.now()}`,
+              collectionName: "*",
+              targetField: "",
+              sourceType: "frontmatter",
+              sourceValue: "",
+              overwriteExisting: false,
+              enabled: true,
+            });
+            void this.plugin.saveSettings();
+            this.refreshRulesList();
+          })
+      )
+      .addButton((btn) =>
+        btn.setButtonText("恢复默认规则").onClick(() => {
+          this.plugin.settings.autoFillRules = DEFAULT_AUTO_FILL_RULES.map((r) => ({
+            ...r,
+          }));
+          void this.plugin.saveSettings();
+          this.refreshRulesList();
+        })
+      );
+  }
+
+  private attachAIModelControls(setting: Setting): void {
+    const availableModels = this.plugin.settings.ai.availableModels;
+    const currentModel = this.plugin.settings.ai.model;
+
+    if (availableModels.length > 0) {
+      setting.addDropdown((dd) => {
+        dd.addOption("", "-- 从已获取列表选择 --");
+        for (const m of availableModels) {
+          dd.addOption(m, m);
         }
-        dropdown.setValue(selectedName);
-        dropdown.onChange(async (value) => {
-          this.plugin.settings.selectedCollection = value;
-          await this.plugin.saveSettings();
-          this.refreshCollectionDetails();
+        dd.setValue(availableModels.includes(currentModel) ? currentModel : "");
+        dd.onChange((val) => {
+          if (val) {
+            this.plugin.settings.ai.model = val;
+            void this.plugin.saveSettings();
+            this.refreshAIModelControls();
+          }
         });
       });
+    }
+
+    setting.addText((text) =>
+      text
+        .setPlaceholder("如 gpt-4o-mini / deepseek-chat")
+        .setValue(currentModel)
+        .onChange((val) => {
+          this.plugin.settings.ai.model = val.trim();
+          void this.plugin.saveSettings();
+        })
+    );
+
+    setting.addButton((btn) =>
+      btn.setButtonText("获取模型列表").onClick(() => {
+        void (async () => {
+          btn.setDisabled(true);
+          btn.setButtonText("获取中...");
+          try {
+            const client = this.plugin.createAIClient();
+            const models = await client.fetchModels();
+            this.plugin.settings.ai.availableModels = models;
+            if (!this.plugin.settings.ai.model && models.length > 0) {
+              this.plugin.settings.ai.model = models[0];
+            }
+            await this.plugin.saveSettings();
+            this.refreshAIModelControls();
+            new Notice(`已获取 ${models.length} 个模型`);
+          } catch (err) {
+            new Notice((err as Error).message);
+          } finally {
+            btn.setDisabled(false);
+            btn.setButtonText("获取模型列表");
+          }
+        })();
+      })
+    );
+  }
+
+  private renderGitHubSection(containerEl: HTMLElement): void {
+    new Setting(containerEl).setName("1. GitHub 仓库与凭证").setHeading();
+
+    new Setting(containerEl)
+      .setName("GitHub Personal Access Token")
+      .setDesc("需要仓库读写权限 (Contents: Read and write)。")
+      .addText((text) => {
+        text.inputEl.type = "password";
+        text
+          .setPlaceholder("ghp_xxxxxxxxxxxx 或 github_pat_xxxx")
+          .setValue(this.plugin.settings.github.token)
+          .onChange((value) => {
+            this.plugin.settings.github.token = value.trim();
+            void this.plugin.saveSettings();
+          });
+      });
+
+    new Setting(containerEl)
+      .setName("仓库所有者 (Owner)")
+      .setDesc("GitHub 用户名或组织名。")
+      .addText((text) =>
+        text
+          .setPlaceholder("octocat")
+          .setValue(this.plugin.settings.github.owner)
+          .onChange((value) => {
+            this.plugin.settings.github.owner = value.trim();
+            void this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("仓库名称 (Repository)")
+      .setDesc("Astro 博客代码仓库名。")
+      .addText((text) =>
+        text
+          .setPlaceholder("my-astro-blog")
+          .setValue(this.plugin.settings.github.repo)
+          .onChange((value) => {
+            this.plugin.settings.github.repo = value.trim();
+            void this.plugin.saveSettings();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName("目标分支 (Branch)")
+      .setDesc("发布文章提交的目标分支（留空默认使用仓库默认分支）。")
+      .addText((text) =>
+        text
+          .setPlaceholder("main")
+          .setValue(this.plugin.settings.github.branch)
+          .onChange((value) => {
+            this.plugin.settings.github.branch = value.trim();
+            void this.plugin.saveSettings();
+          })
+      );
+
+    const connSetting = new Setting(containerEl)
+      .setName("连接测试与仓库检测")
+      .setDesc("验证 GitHub 凭证并自动识别 Astro 内容集合配置。");
+    this.attachGitHubActionButtons(connSetting);
+  }
+
+  private renderAstroConfigSection(containerEl: HTMLElement): void {
+    new Setting(containerEl).setName("2. Astro 集合 (define) 与 Schema 字段配置").setHeading();
+    this.renderRepoStatusBox(containerEl);
+
+    const repoConfig = this.plugin.settings.repoConfig;
+    if (!repoConfig || repoConfig.collections.length === 0) {
+      return;
+    }
+
+    const colSetting = new Setting(containerEl)
+      .setName("默认文章集合 (define)")
+      .setDesc("选择仓库中 defineCollection 定义的目标文章集合。");
+    this.attachCollectionSelector(colSetting);
 
     this.collectionDetailsEl = containerEl.createDiv();
     this.refreshCollectionDetails();
@@ -270,19 +735,19 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
         text
           .setPlaceholder(col.directory)
           .setValue(override)
-          .onChange(async (value) => {
+          .onChange((value) => {
             const clean = value.trim().replace(/^\/+|\/+$/g, "");
             if (clean) {
               this.plugin.settings.directoryOverrides[col.name] = clean;
             } else {
               delete this.plugin.settings.directoryOverrides[col.name];
             }
-            await this.plugin.saveSettings();
+            void this.plugin.saveSettings();
           })
       );
 
     const schemaWrapper = containerEl.createDiv({ cls: "astro-pub-schema-table-wrap" });
-    schemaWrapper.createEl("div", {
+    schemaWrapper.createDiv({
       cls: "astro-pub-subheading",
       text: `识别到的 Frontmatter 字段 (${col.fields.length} 个) —— 可自定义字段描述以指导 AI 生成`,
     });
@@ -319,7 +784,6 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
           field.defaultValue !== undefined ? JSON.stringify(field.defaultValue) : "-",
       });
 
-      // Editable field description input for AI guidance
       const descTd = tr.createEl("td");
       const currentDesc =
         this.plugin.settings.fieldDescriptions[col.name]?.[field.name] ??
@@ -333,7 +797,7 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
           : "输入字段说明 (如: 2-5个中文技术标签)",
         value: currentDesc,
       });
-      descInput.addEventListener("change", async () => {
+      descInput.addEventListener("change", () => {
         const val = descInput.value.trim();
         if (!this.plugin.settings.fieldDescriptions[col.name]) {
           this.plugin.settings.fieldDescriptions[col.name] = {};
@@ -343,12 +807,12 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
         } else {
           delete this.plugin.settings.fieldDescriptions[col.name][field.name];
         }
-        await this.plugin.saveSettings();
+        void this.plugin.saveSettings();
       });
 
       const actionTd = tr.createEl("td");
       const addRuleBtn = actionTd.createEl("button", { text: "+ 自动规则" });
-      addRuleBtn.addEventListener("click", async () => {
+      addRuleBtn.addEventListener("click", () => {
         const defaultSourceType: AutoFillSourceType =
           field.type === "date"
             ? "currentDate"
@@ -371,7 +835,7 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
           overwriteExisting: false,
           enabled: true,
         });
-        await this.plugin.saveSettings();
+        void this.plugin.saveSettings();
         this.refreshRulesList();
         new Notice(`已为字段 "${field.name}" 添加自动规则`);
       });
@@ -379,7 +843,7 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
   }
 
   private renderAutoFillRulesSection(containerEl: HTMLElement): void {
-    containerEl.createEl("h3", { text: "3. Frontmatter 自动填充规则" });
+    new Setting(containerEl).setName("3. Frontmatter 自动填充规则").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
       text: "当笔记原有 frontmatter 与目标字段不完全一致时，插件会先进行智能别名匹配，再按以下规则自动填充。支持为 id/slug 等字段配置拼音 URL Slug、字数/阅读时间、模板表达式等。",
@@ -388,34 +852,7 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
     this.rulesListEl = containerEl.createDiv({ cls: "astro-pub-rules-list" });
     this.refreshRulesList();
 
-    new Setting(containerEl)
-      .addButton((btn) =>
-        btn
-          .setCta()
-          .setButtonText("+ 新增规则")
-          .onClick(async () => {
-            this.plugin.settings.autoFillRules.push({
-              id: `rule-${Date.now()}`,
-              collectionName: "*",
-              targetField: "",
-              sourceType: "frontmatter",
-              sourceValue: "",
-              overwriteExisting: false,
-              enabled: true,
-            });
-            await this.plugin.saveSettings();
-            this.refreshRulesList();
-          })
-      )
-      .addButton((btn) =>
-        btn.setButtonText("恢复默认规则").onClick(async () => {
-          this.plugin.settings.autoFillRules = DEFAULT_AUTO_FILL_RULES.map((r) => ({
-            ...r,
-          }));
-          await this.plugin.saveSettings();
-          this.refreshRulesList();
-        })
-      );
+    this.attachRulesActionButtons(new Setting(containerEl));
   }
 
   private refreshRulesList(): void {
@@ -437,55 +874,50 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
   ): void {
     const row = parent.createDiv({ cls: "astro-pub-rule-row" });
 
-    // Scope dropdown
     const scopeSelect = row.createEl("select", { title: "适用集合" });
     scopeSelect.createEl("option", { value: "*", text: "全部集合 (*)" });
     for (const c of collections) {
       scopeSelect.createEl("option", { value: c.name, text: c.name });
     }
     scopeSelect.value = rule.collectionName;
-    scopeSelect.addEventListener("change", async () => {
+    scopeSelect.addEventListener("change", () => {
       rule.collectionName = scopeSelect.value;
-      await this.plugin.saveSettings();
+      void this.plugin.saveSettings();
     });
 
-    // Target field input
     const targetInput = row.createEl("input", {
       type: "text",
       placeholder: "目标字段 (如 id / pubDate)",
       value: rule.targetField,
     });
-    targetInput.addEventListener("change", async () => {
+    targetInput.addEventListener("change", () => {
       rule.targetField = targetInput.value.trim();
-      await this.plugin.saveSettings();
+      void this.plugin.saveSettings();
     });
 
-    // Source type dropdown
     const sourceSelect = row.createEl("select", { title: "填充来源" });
     for (const [k, label] of Object.entries(SOURCE_TYPE_LABELS)) {
       sourceSelect.createEl("option", { value: k, text: label });
     }
     sourceSelect.value = rule.sourceType;
 
-    // Source value input
     const valInput = row.createEl("input", {
       type: "text",
       placeholder: SOURCE_VALUE_PLACEHOLDERS[rule.sourceType] ?? "参数 / 格式",
       value: rule.sourceValue,
     });
 
-    sourceSelect.addEventListener("change", async () => {
+    sourceSelect.addEventListener("change", () => {
       rule.sourceType = sourceSelect.value as AutoFillSourceType;
       valInput.placeholder = SOURCE_VALUE_PLACEHOLDERS[rule.sourceType] ?? "参数 / 格式";
-      await this.plugin.saveSettings();
+      void this.plugin.saveSettings();
     });
 
-    valInput.addEventListener("change", async () => {
+    valInput.addEventListener("change", () => {
       rule.sourceValue = valInput.value;
-      await this.plugin.saveSettings();
+      void this.plugin.saveSettings();
     });
 
-    // Overwrite checkbox
     const overwriteLabel = row.createEl("label", {
       cls: "astro-pub-inline-check",
       title: "强制覆盖笔记已有 frontmatter 值",
@@ -493,32 +925,30 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
     const overwriteCb = overwriteLabel.createEl("input", { type: "checkbox" });
     overwriteCb.checked = rule.overwriteExisting;
     overwriteLabel.createSpan({ text: "覆盖" });
-    overwriteCb.addEventListener("change", async () => {
+    overwriteCb.addEventListener("change", () => {
       rule.overwriteExisting = overwriteCb.checked;
-      await this.plugin.saveSettings();
+      void this.plugin.saveSettings();
     });
 
-    // Enabled checkbox
     const enabledLabel = row.createEl("label", { cls: "astro-pub-inline-check" });
     const enabledCb = enabledLabel.createEl("input", { type: "checkbox" });
     enabledCb.checked = rule.enabled;
     enabledLabel.createSpan({ text: "启用" });
-    enabledCb.addEventListener("change", async () => {
+    enabledCb.addEventListener("change", () => {
       rule.enabled = enabledCb.checked;
-      await this.plugin.saveSettings();
+      void this.plugin.saveSettings();
     });
 
-    // Delete button (re-renders only rulesListEl so page scroll position stays intact)
     const delBtn = row.createEl("button", { text: "删除", cls: "mod-warning" });
-    delBtn.addEventListener("click", async () => {
+    delBtn.addEventListener("click", () => {
       this.plugin.settings.autoFillRules.splice(index, 1);
-      await this.plugin.saveSettings();
+      void this.plugin.saveSettings();
       this.refreshRulesList();
     });
   }
 
   private renderAISection(containerEl: HTMLElement): void {
-    containerEl.createEl("h3", { text: "4. AI 自动生成 Frontmatter (OpenAI 兼容)" });
+    new Setting(containerEl).setName("4. AI 自动生成 Frontmatter (OpenAI 兼容)").setHeading();
     containerEl.createEl("p", {
       cls: "setting-item-description",
       text: "配置兼容 OpenAI 接口的 URL 与 API Key 后，可在发布弹窗中手动触发 AI 根据文章内容和字段描述生成 Frontmatter。",
@@ -531,9 +961,9 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
         text
           .setPlaceholder("https://api.openai.com/v1")
           .setValue(this.plugin.settings.ai.baseUrl)
-          .onChange(async (val) => {
+          .onChange((val) => {
             this.plugin.settings.ai.baseUrl = val.trim();
-            await this.plugin.saveSettings();
+            void this.plugin.saveSettings();
           })
       );
 
@@ -545,9 +975,9 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
         text
           .setPlaceholder("sk-xxxxxxxxxxxx")
           .setValue(this.plugin.settings.ai.apiKey)
-          .onChange(async (val) => {
+          .onChange((val) => {
             this.plugin.settings.ai.apiKey = val.trim();
-            await this.plugin.saveSettings();
+            void this.plugin.saveSettings();
           });
       });
 
@@ -564,9 +994,9 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
           .addOption("medium", "中 (medium)")
           .addOption("high", "高 (high)")
           .setValue(this.plugin.settings.ai.reasoningEffort)
-          .onChange(async (val) => {
+          .onChange((val) => {
             this.plugin.settings.ai.reasoningEffort = val as ReasoningEffort;
-            await this.plugin.saveSettings();
+            void this.plugin.saveSettings();
           })
       );
   }
@@ -574,67 +1004,14 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
   private refreshAIModelControls(): void {
     if (!this.aiModelSectionEl) return;
     this.aiModelSectionEl.empty();
-
-    const availableModels = this.plugin.settings.ai.availableModels;
-    const currentModel = this.plugin.settings.ai.model;
-
     const modelSetting = new Setting(this.aiModelSectionEl)
       .setName("模型名称 (Model)")
       .setDesc("点击「获取模型列表」自动拉取可用模型，也可直接在右侧手动输入模型 ID。");
-
-    if (availableModels.length > 0) {
-      modelSetting.addDropdown((dd) => {
-        dd.addOption("", "-- 从已获取列表选择 --");
-        for (const m of availableModels) {
-          dd.addOption(m, m);
-        }
-        dd.setValue(availableModels.includes(currentModel) ? currentModel : "");
-        dd.onChange(async (val) => {
-          if (val) {
-            this.plugin.settings.ai.model = val;
-            await this.plugin.saveSettings();
-            this.refreshAIModelControls();
-          }
-        });
-      });
-    }
-
-    modelSetting.addText((text) =>
-      text
-        .setPlaceholder("如 gpt-4o-mini / deepseek-chat")
-        .setValue(currentModel)
-        .onChange(async (val) => {
-          this.plugin.settings.ai.model = val.trim();
-          await this.plugin.saveSettings();
-        })
-    );
-
-    modelSetting.addButton((btn) =>
-      btn.setButtonText("获取模型列表").onClick(async () => {
-        btn.setDisabled(true);
-        btn.setButtonText("获取中...");
-        try {
-          const client = this.plugin.createAIClient();
-          const models = await client.fetchModels();
-          this.plugin.settings.ai.availableModels = models;
-          if (!this.plugin.settings.ai.model && models.length > 0) {
-            this.plugin.settings.ai.model = models[0];
-          }
-          await this.plugin.saveSettings();
-          this.refreshAIModelControls();
-          new Notice(`已获取 ${models.length} 个模型`);
-        } catch (err) {
-          new Notice((err as Error).message);
-        } finally {
-          btn.setDisabled(false);
-          btn.setButtonText("获取模型列表");
-        }
-      })
-    );
+    this.attachAIModelControls(modelSetting);
   }
 
   private renderPublishOptionsSection(containerEl: HTMLElement): void {
-    containerEl.createEl("h3", { text: "5. Markdown 转换与目录规则" });
+    new Setting(containerEl).setName("5. Markdown 转换与目录规则").setHeading();
 
     new Setting(containerEl)
       .setName("保留未在 Schema 中声明的 Frontmatter 字段")
@@ -642,9 +1019,9 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.publishOptions.preserveExtraFrontmatter)
-          .onChange(async (val) => {
+          .onChange((val) => {
             this.plugin.settings.publishOptions.preserveExtraFrontmatter = val;
-            await this.plugin.saveSettings();
+            void this.plugin.saveSettings();
           })
       );
 
@@ -654,9 +1031,9 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.publishOptions.cleanupStaleAttachments)
-          .onChange(async (val) => {
+          .onChange((val) => {
             this.plugin.settings.publishOptions.cleanupStaleAttachments = val;
-            await this.plugin.saveSettings();
+            void this.plugin.saveSettings();
           })
       );
 
@@ -668,9 +1045,9 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
           .addOption("preserve", "保留原标题字符，仅转义特殊字符与空格 (默认)")
           .addOption("pinyin", "中文转拼音 (纯 ASCII)")
           .setValue(this.plugin.settings.publishOptions.slugMode)
-          .onChange(async (val) => {
+          .onChange((val) => {
             this.plugin.settings.publishOptions.slugMode = val as "preserve" | "pinyin";
-            await this.plugin.saveSettings();
+            void this.plugin.saveSettings();
           })
       );
 
@@ -682,9 +1059,9 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
       .addToggle((toggle) =>
         toggle
           .setValue(this.plugin.settings.publishOptions.includeHashSuffix)
-          .onChange(async (val) => {
+          .onChange((val) => {
             this.plugin.settings.publishOptions.includeHashSuffix = val;
-            await this.plugin.saveSettings();
+            void this.plugin.saveSettings();
           })
       );
 
@@ -697,12 +1074,12 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
           .addOption("gfm-alert", "GFM Alert (> [!NOTE])")
           .addOption("keep", "保持原样")
           .setValue(this.plugin.settings.publishOptions.calloutMode)
-          .onChange(async (val) => {
+          .onChange((val) => {
             this.plugin.settings.publishOptions.calloutMode = val as
               | "blockquote"
               | "gfm-alert"
               | "keep";
-            await this.plugin.saveSettings();
+            void this.plugin.saveSettings();
           })
       );
 
@@ -712,10 +1089,10 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
       .addText((text) =>
         text
           .setValue(this.plugin.settings.publishOptions.commitMessageTemplate)
-          .onChange(async (val) => {
+          .onChange((val) => {
             this.plugin.settings.publishOptions.commitMessageTemplate =
               val || "publish: {{collection}}/{{slug}} ({{title}})";
-            await this.plugin.saveSettings();
+            void this.plugin.saveSettings();
           })
       );
   }

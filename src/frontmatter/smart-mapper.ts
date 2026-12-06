@@ -69,7 +69,7 @@ export function splitFrontmatterAndBody(rawContent: string): {
 
   let parsed: Record<string, unknown> = {};
   try {
-    const res = parseYaml(match[1]);
+    const res = parseYaml(match[1]) as unknown;
     if (res && typeof res === "object" && !Array.isArray(res)) {
       parsed = res as Record<string, unknown>;
     }
@@ -273,7 +273,7 @@ function countBodyWords(body: string): number {
     .replace(/```[\s\S]*?```/g, " ")
     .replace(/`[^`]+`/g, " ")
     .replace(/%%[\s\S]*?%%/g, " ")
-    .replace(/[#>*_\-\[\]()!]/g, " ");
+    .replace(/[#>*_[\]()!-]/g, " ");
   const cjkMatches = clean.match(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g) ?? [];
   const latinMatches = clean
     .replace(/[\u4e00-\u9fff\u3040-\u30ff\uac00-\ud7af]/g, " ")

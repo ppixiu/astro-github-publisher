@@ -6,6 +6,20 @@
   font-size: 0.9em;
 }
 
+.astro-pub-full-row {
+  display: block !important;
+}
+
+.astro-pub-full-row > .setting-item {
+  border-top: none;
+  padding-left: 0;
+  padding-right: 0;
+}
+
+.astro-pub-block-desc {
+  margin-bottom: 10px;
+}
+
 .astro-pub-warn-text {
   color: var(--text-warning, #d97706);
   font-size: 0.88em;

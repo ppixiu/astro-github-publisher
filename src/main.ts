@@ -36,13 +36,15 @@ export default class AstroGitHubPublisherPlugin extends Plugin {
     this.addCommand({
       id: "refresh-astro-repo-config",
       name: "Detect / refresh Astro repository config",
-      callback: async () => {
-        try {
-          const config = await this.refreshAstroRepoConfig();
-          new Notice(`Astro 配置刷新成功，共发现 ${config.collections.length} 个集合。`);
-        } catch (err) {
-          new Notice(`刷新失败: ${(err as Error).message}`);
-        }
+      callback: () => {
+        void (async () => {
+          try {
+            const config = await this.refreshAstroRepoConfig();
+            new Notice(`Astro 配置刷新成功，共发现 ${config.collections.length} 个集合。`);
+          } catch (err) {
+            new Notice(`刷新失败: ${(err as Error).message}`);
+          }
+        })();
       },
     });
 

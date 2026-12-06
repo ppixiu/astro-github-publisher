@@ -58,7 +58,7 @@ function protectCodeSections(markdown: string): {
   restore: (text: string) => string;
 } {
   const tokens: string[] = [];
-  const makePlaceholder = (idx: number) => `\u0000CODE_BLOCK_${idx}\u0000`;
+  const makePlaceholder = (idx: number) => `@@__ASTRO_CODE_${idx}__@@`;
 
   // 1. Fenced code blocks (``` or ~~~)
   let masked = markdown.replace(
@@ -80,7 +80,7 @@ function protectCodeSections(markdown: string): {
   return {
     masked,
     restore: (text: string) =>
-      text.replace(/\u0000CODE_BLOCK_(\d+)\u0000/g, (_m, i: string) => {
+      text.replace(/@@__ASTRO_CODE_(\d+)__@@/g, (_m, i: string) => {
         return tokens[Number(i)] ?? "";
       }),
   };

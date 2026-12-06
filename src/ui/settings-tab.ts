@@ -572,6 +572,7 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
   }
 
   private attachAIModelControls(setting: Setting): void {
+    setting.settingEl.addClass("astro-pub-model-row");
     const availableModels = this.plugin.settings.ai.availableModels;
     const currentModel = this.plugin.settings.ai.model;
 
@@ -770,21 +771,26 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
     const tbody = table.createEl("tbody");
     for (const field of col.fields) {
       const tr = tbody.createEl("tr");
-      tr.createEl("td", { text: field.name });
+      tr.createEl("td", { text: field.name, cls: "col-name" });
       tr.createEl("td", {
+        cls: "col-type",
         text: field.enumValues
           ? `enum(${field.enumValues.join("|")})`
           : field.itemType
             ? `array<${field.itemType}>`
             : field.type,
       });
-      tr.createEl("td", { text: field.required ? "是" : "否" });
       tr.createEl("td", {
+        text: field.required ? "必填" : "可选",
+        cls: "col-req",
+      });
+      tr.createEl("td", {
+        cls: "col-default",
         text:
           field.defaultValue !== undefined ? JSON.stringify(field.defaultValue) : "-",
       });
 
-      const descTd = tr.createEl("td");
+      const descTd = tr.createEl("td", { cls: "col-desc" });
       const currentDesc =
         this.plugin.settings.fieldDescriptions[col.name]?.[field.name] ??
         field.description ??
@@ -810,7 +816,7 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
         void this.plugin.saveSettings();
       });
 
-      const actionTd = tr.createEl("td");
+      const actionTd = tr.createEl("td", { cls: "col-action" });
       const addRuleBtn = actionTd.createEl("button", { text: "+ 自动规则" });
       addRuleBtn.addEventListener("click", () => {
         const defaultSourceType: AutoFillSourceType =
@@ -874,7 +880,10 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
   ): void {
     const row = parent.createDiv({ cls: "astro-pub-rule-row" });
 
-    const scopeSelect = row.createEl("select", { title: "适用集合" });
+    const scopeSelect = row.createEl("select", {
+      title: "适用集合",
+      cls: "astro-pub-rule-scope",
+    });
     scopeSelect.createEl("option", { value: "*", text: "全部集合 (*)" });
     for (const c of collections) {
       scopeSelect.createEl("option", { value: c.name, text: c.name });
@@ -887,6 +896,7 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
 
     const targetInput = row.createEl("input", {
       type: "text",
+      cls: "astro-pub-rule-target",
       placeholder: "目标字段 (如 id / pubDate)",
       value: rule.targetField,
     });
@@ -895,7 +905,10 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
       void this.plugin.saveSettings();
     });
 
-    const sourceSelect = row.createEl("select", { title: "填充来源" });
+    const sourceSelect = row.createEl("select", {
+      title: "填充来源",
+      cls: "astro-pub-rule-source",
+    });
     for (const [k, label] of Object.entries(SOURCE_TYPE_LABELS)) {
       sourceSelect.createEl("option", { value: k, text: label });
     }
@@ -903,6 +916,7 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
 
     const valInput = row.createEl("input", {
       type: "text",
+      cls: "astro-pub-rule-value",
       placeholder: SOURCE_VALUE_PLACEHOLDERS[rule.sourceType] ?? "参数 / 格式",
       value: rule.sourceValue,
     });
@@ -918,7 +932,9 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
       void this.plugin.saveSettings();
     });
 
-    const overwriteLabel = row.createEl("label", {
+    const actions = row.createDiv({ cls: "astro-pub-rule-actions" });
+
+    const overwriteLabel = actions.createEl("label", {
       cls: "astro-pub-inline-check",
       title: "强制覆盖笔记已有 frontmatter 值",
     });
@@ -930,7 +946,7 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
       void this.plugin.saveSettings();
     });
 
-    const enabledLabel = row.createEl("label", { cls: "astro-pub-inline-check" });
+    const enabledLabel = actions.createEl("label", { cls: "astro-pub-inline-check" });
     const enabledCb = enabledLabel.createEl("input", { type: "checkbox" });
     enabledCb.checked = rule.enabled;
     enabledLabel.createSpan({ text: "启用" });
@@ -939,7 +955,7 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
       void this.plugin.saveSettings();
     });
 
-    const delBtn = row.createEl("button", { text: "删除", cls: "mod-warning" });
+    const delBtn = actions.createEl("button", { text: "删除", cls: "mod-warning" });
     delBtn.addEventListener("click", () => {
       this.plugin.settings.autoFillRules.splice(index, 1);
       void this.plugin.saveSettings();

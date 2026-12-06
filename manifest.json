@@ -1,7 +1,7 @@
 {
   "id": "astro-github-publisher",
   "name": "Astro GitHub Publisher",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "minAppVersion": "1.13.0",
   "description": "Publish notes and local attachments to an Astro GitHub repository with automatic schema detection and smart frontmatter mapping.",
   "author": "ppixiu",

@@ -222,4 +222,100 @@ describe("GitHubAstroClient", () => {
       "draft",
     ]);
   });
+
+  it("lists remote folder and flat articles, fetches attachments, and inspects existing frontmatter", async () => {
+    const transport: HttpRequestFn = async ({ url }) => {
+      if (url.includes("/contents/src/content/blog?")) {
+        return {
+          status: 200,
+          text: "",
+          json: [
+            { name: "alpha-post", path: "src/content/blog/alpha-post", type: "dir", sha: "d1" },
+            { name: "beta-post.md", path: "src/content/blog/beta-post.md", type: "file", sha: "f1" },
+          ],
+        };
+      }
+      if (url.includes("/contents/src/content/blog/alpha-post?")) {
+        return {
+          status: 200,
+          text: "",
+          json: [
+            { name: "index.md", path: "src/content/blog/alpha-post/index.md", type: "file", sha: "m1", size: 120 },
+            { name: "cover.png", path: "src/content/blog/alpha-post/cover.png", type: "file", sha: "img1", size: 2048 },
+          ],
+        };
+      }
+      if (url.includes("/contents/src/content/blog/alpha-post/index.md")) {
+        return {
+          status: 200,
+          text: "",
+          json: {
+            type: "file",
+            sha: "m1",
+            content: utf8ToBase64("---\ntitle: Alpha Post\npubDate: 2026-01-10\ntags:\n  - astro\n---\n\nAlpha body\n"),
+          },
+        };
+      }
+      if (url.includes("/contents/src/content/blog/beta-post.md")) {
+        return {
+          status: 200,
+          text: "",
+          json: {
+            type: "file",
+            sha: "f1",
+            content: utf8ToBase64("---\ntitle: Beta Post\npubDate: 2026-05-20\ndraft: true\n---\n\nBeta body\n"),
+          },
+        };
+      }
+      if (url.includes("/contents/src/content/blog/alpha-post/cover.png")) {
+        return {
+          status: 200,
+          text: "",
+          json: { type: "file", sha: "img1", content: "" },
+        };
+      }
+      if (url.endsWith("/git/blobs/img1")) {
+        return {
+          status: 200,
+          text: "",
+          json: { sha: "img1", encoding: "base64", content: "AQID" },
+        };
+      }
+      return { status: 404, text: "Not Found", json: {} };
+    };
+
+    const client = new GitHubAstroClient(
+      { token: "ghp_test", owner: "user", repo: "astro-blog", branch: "main" },
+      transport
+    );
+
+    const articles = await client.listRemoteArticles("src/content/blog");
+    expect(articles.map((a) => a.slug)).toEqual(["beta-post", "alpha-post"]);
+    expect(articles[0]).toMatchObject({
+      slug: "beta-post",
+      kind: "file",
+      title: "Beta Post",
+    });
+    expect(articles[1]).toMatchObject({
+      slug: "alpha-post",
+      kind: "folder",
+      title: "Alpha Post",
+      markdownFileName: "index.md",
+    });
+
+    const attachments = await client.getRemoteArticleAttachments(articles[1]);
+    expect(attachments).toEqual([
+      { name: "cover.png", path: "src/content/blog/alpha-post/cover.png", sha: "img1", size: 2048 },
+    ]);
+
+    const fileBytes = await client.getFileBytes("src/content/blog/alpha-post/cover.png", "img1");
+    expect(Array.from(fileBytes?.data ?? [])).toEqual([1, 2, 3]);
+
+    const inspected = await client.inspectExistingArticles("src/content/blog", ["alpha-post"]);
+    expect(inspected.folderTitleMap.get("alpha-post")).toBe("Alpha Post");
+    expect(inspected.articleMap.get("alpha-post")?.frontmatter).toMatchObject({
+      title: "Alpha Post",
+      tags: ["astro"],
+    });
+  });
 });

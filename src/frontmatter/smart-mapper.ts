@@ -573,6 +573,7 @@ export function validateFieldValue(
 
 /**
  * Resolve all Astro schema fields for a given note using:
+ * 0) Remote article frontmatter (when updating an existing remote article and preferred)
  * 1) Overwrite auto-fill rules
  * 2) Existing note frontmatter (exact match or smart alias)
  * 3) Non-overwrite auto-fill rules
@@ -583,7 +584,8 @@ export function resolveFrontmatterFields(
   fields: AstroSchemaField[],
   collectionName: string,
   note: NoteContext,
-  rules: AutoFillRule[]
+  rules: AutoFillRule[],
+  remoteFrontmatter?: Record<string, unknown> | null
 ): ResolvedFieldValue[] {
   const applicableRules = rules.filter(
     (r) => r.enabled && (r.collectionName === collectionName || r.collectionName === "*")
@@ -603,8 +605,21 @@ export function resolveFrontmatterFields(
     let source: FieldFillSource = "missing";
     let sourceDetail: string | undefined;
 
+    // 0. Remote frontmatter priority (if remote article already exists)
+    if (remoteFrontmatter) {
+      const remoteMatch = findFrontmatterMatch(remoteFrontmatter, field.name);
+      if (remoteMatch) {
+        rawValue = remoteMatch.value;
+        source = "remote-existing";
+        sourceDetail =
+          remoteMatch.source === "frontmatter-exact"
+            ? `Remote Frontmatter "${remoteMatch.matchedKey}"`
+            : `Remote Alias "${remoteMatch.matchedKey}"`;
+      }
+    }
+
     // 1. Overwrite rule
-    if (overwriteRule) {
+    if (rawValue === undefined && overwriteRule) {
       const candidate = evaluateRule(overwriteRule, note);
       if (candidate !== undefined && candidate !== null && candidate !== "") {
         rawValue = candidate;

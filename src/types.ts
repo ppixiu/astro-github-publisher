@@ -70,6 +70,7 @@ export interface AutoFillRule {
 
 export interface PublishOptions {
   preserveExtraFrontmatter: boolean;
+  preferRemoteFrontmatter: boolean;
   cleanupStaleAttachments: boolean;
   calloutMode: "blockquote" | "gfm-alert" | "keep";
   wikilinkMode: "text" | "strip";
@@ -119,6 +120,7 @@ export interface PluginSettings {
 }
 
 export type FieldFillSource =
+  | "remote-existing"
   | "rule"
   | "frontmatter-exact"
   | "frontmatter-alias"
@@ -161,4 +163,36 @@ export interface ConvertedMarkdownResult {
   frontmatter: Record<string, unknown>;
   attachments: AttachmentAsset[];
   warnings: string[];
+}
+
+export type RemoteArticleEntryKind = "folder" | "file";
+
+export interface RemoteArticleAttachment {
+  name: string;
+  path: string;
+  sha: string;
+  size?: number;
+}
+
+export interface RemoteArticleSummary {
+  slug: string;
+  kind: RemoteArticleEntryKind;
+  folderPath?: string;
+  markdownPath: string;
+  markdownFileName: string;
+  sha: string;
+  title: string;
+  frontmatter: Record<string, unknown>;
+  body: string;
+  rawContent: string;
+  htmlUrl: string;
+  attachments?: RemoteArticleAttachment[];
+}
+
+export interface ExistingRemoteArticleInfo {
+  slug: string;
+  title: string | null;
+  frontmatter: Record<string, unknown>;
+  markdownPath: string;
+  kind: RemoteArticleEntryKind;
 }

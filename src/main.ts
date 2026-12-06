@@ -5,6 +5,7 @@ import {
   Plugin,
   setTooltip,
   TFile,
+  TFolder,
 } from "obsidian";
 import { OpenAICompatibleClient } from "./ai/openai-client";
 import { splitFrontmatterAndBody } from "./frontmatter/smart-mapper";
@@ -14,14 +15,17 @@ import type { AttachmentResolver } from "./markdown/astro-converter";
 import { DEFAULT_SETTINGS } from "./settings-defaults";
 import type { AstroRepoConfig, NoteContext, PluginSettings } from "./types";
 import { AstroPublishModal } from "./ui/publish-modal";
+import { RemoteArticlesModal } from "./ui/remote-articles-modal";
 import { AstroPublisherSettingTab } from "./ui/settings-tab";
 
 const CMD_PUBLISH_ID = "publish-active-note-to-astro-github";
 const CMD_REFRESH_ID = "refresh-astro-repo-config";
+const CMD_BROWSE_REMOTE_ID = "browse-remote-astro-articles";
 
 export default class AstroGitHubPublisherPlugin extends Plugin {
   settings: PluginSettings = DEFAULT_SETTINGS;
   private ribbonIconEl: HTMLElement | null = null;
+  private remoteRibbonIconEl: HTMLElement | null = null;
   private commandsRegistered = false;
 
   getStrings(): LocaleStrings {
@@ -40,6 +44,14 @@ export default class AstroGitHubPublisherPlugin extends Plugin {
       }
     );
 
+    this.remoteRibbonIconEl = this.addRibbonIcon(
+      "download-cloud",
+      strings.ribbonBrowseRemote,
+      () => {
+        this.openRemoteArticlesModal();
+      }
+    );
+
     this.registerCommands();
 
     this.registerEvent(
@@ -51,6 +63,15 @@ export default class AstroGitHubPublisherPlugin extends Plugin {
               .setIcon("upload-cloud")
               .onClick(() => {
                 void this.openPublishModalForFile(file);
+              });
+          });
+        } else if (file instanceof TFolder) {
+          menu.addItem((item) => {
+            item
+              .setTitle(this.getStrings().folderMenuImportRemote)
+              .setIcon("download-cloud")
+              .onClick(() => {
+                this.openRemoteArticlesModal(file.path === "/" ? "" : file.path);
               });
           });
         }
@@ -66,11 +87,15 @@ export default class AstroGitHubPublisherPlugin extends Plugin {
     if (this.commandsRegistered) {
       this.removeCommand(CMD_PUBLISH_ID);
       this.removeCommand(CMD_REFRESH_ID);
+      this.removeCommand(CMD_BROWSE_REMOTE_ID);
     }
     this.commandsRegistered = true;
 
     if (this.ribbonIconEl) {
       setTooltip(this.ribbonIconEl, strings.ribbonPublish);
+    }
+    if (this.remoteRibbonIconEl) {
+      setTooltip(this.remoteRibbonIconEl, strings.ribbonBrowseRemote);
     }
 
     this.addCommand({
@@ -101,6 +126,14 @@ export default class AstroGitHubPublisherPlugin extends Plugin {
             new Notice(s.noticeRefreshFailed((err as Error).message));
           }
         })();
+      },
+    });
+
+    this.addCommand({
+      id: CMD_BROWSE_REMOTE_ID,
+      name: strings.commandBrowseRemote,
+      callback: () => {
+        this.openRemoteArticlesModal();
       },
     });
   }
@@ -167,6 +200,14 @@ export default class AstroGitHubPublisherPlugin extends Plugin {
     }
     await this.saveSettings();
     return config;
+  }
+
+  openRemoteArticlesModal(initialLocalFolder?: string): void {
+    if (!this.settings.github.token || !this.settings.github.owner || !this.settings.github.repo) {
+      new Notice(this.getStrings().noticeConfigureGitHubFirst);
+      return;
+    }
+    new RemoteArticlesModal(this.app, this, initialLocalFolder).open();
   }
 
   private async openPublishModalForActiveNote(): Promise<void> {

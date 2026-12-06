@@ -11,8 +11,10 @@
   word-break: break-word;
 }
 
-.astro-pub-full-row {
-  display: block !important;
+.setting-item.astro-pub-full-row,
+.vertical-tab-content .setting-item.astro-pub-full-row,
+.modal-content .setting-item.astro-pub-full-row {
+  display: block;
   width: 100%;
   max-width: 100%;
   min-width: 0;
@@ -365,4 +367,181 @@
   margin-top: 16px;
   padding-top: 12px;
   border-top: 1px solid var(--background-modifier-border);
+}
+
+
+.astro-pub-source-badge.source-remote-existing {
+  color: var(--text-accent);
+  background-color: hsla(var(--accent-h), var(--accent-s), var(--accent-l), 0.14);
+  font-weight: 500;
+}
+
+.astro-pub-remote-fm-banner {
+  margin-top: 8px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background-color: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  font-size: 0.88em;
+}
+
+.astro-pub-remote-status {
+  margin: 8px 0;
+}
+
+.astro-pub-remote-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0;
+}
+
+.astro-pub-remote-search {
+  flex: 1 1 200px;
+  min-width: 160px;
+}
+
+.astro-pub-remote-list {
+  max-height: 300px;
+  overflow-y: auto;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  margin-bottom: 12px;
+}
+
+.astro-pub-remote-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.astro-pub-remote-item:last-child {
+  border-bottom: none;
+}
+
+.astro-pub-remote-item-info {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.astro-pub-remote-item-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.astro-pub-remote-item-title {
+  font-weight: 600;
+  word-break: break-word;
+}
+
+.astro-pub-remote-tag {
+  font-size: 0.75em;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: var(--background-modifier-hover);
+  color: var(--text-muted);
+}
+
+.astro-pub-remote-tag.is-draft {
+  color: var(--text-warning, #d97706);
+}
+
+.astro-pub-remote-tag.is-linked {
+  color: var(--text-accent);
+}
+
+.astro-pub-remote-item-meta {
+  font-size: 0.8em;
+  color: var(--text-muted);
+  margin-top: 2px;
+  word-break: break-word;
+}
+
+.astro-pub-remote-item-actions {
+  display: flex;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.astro-pub-remote-detail {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 6px;
+  padding: 12px;
+  margin-bottom: 12px;
+  background-color: var(--background-primary);
+}
+
+.astro-pub-remote-detail-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.astro-pub-remote-detail-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.astro-pub-link-btn {
+  font-size: 0.88em;
+}
+
+.astro-pub-remote-meta-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+
+.astro-pub-remote-meta-item {
+  background-color: var(--background-secondary);
+  padding: 6px 8px;
+  border-radius: 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.astro-pub-remote-meta-label {
+  font-size: 0.75em;
+  color: var(--text-muted);
+}
+
+.astro-pub-remote-meta-value {
+  font-size: 0.86em;
+  word-break: break-word;
+}
+
+.astro-pub-remote-pre {
+  background-color: var(--background-secondary);
+  padding: 8px 10px;
+  border-radius: 4px;
+  font-size: 0.82em;
+  max-height: 180px;
+  overflow: auto;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.astro-pub-remote-import-box {
+  border-top: 1px solid var(--background-modifier-border);
+  padding-top: 10px;
+  margin-top: 8px;
+}
+
+.astro-pub-import-textarea {
+  font-family: var(--font-monospace);
+  font-size: 0.84em;
+  resize: vertical;
+  min-height: 200px;
 }

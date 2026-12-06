@@ -61,6 +61,7 @@ export const DEFAULT_SETTINGS: PluginSettings = {
   autoFillRules: DEFAULT_AUTO_FILL_RULES,
   publishOptions: {
     preserveExtraFrontmatter: false,
+    preferRemoteFrontmatter: true,
     cleanupStaleAttachments: true,
     calloutMode: "blockquote",
     wikilinkMode: "text",

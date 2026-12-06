@@ -190,4 +190,64 @@ This is the first paragraph introducing the article clearly.
     });
     expect(described[0].description).toBe("URL 友好拼音 ID");
   });
+
+  it("prioritizes remote frontmatter over local frontmatter, overwrite rules, and inference", () => {
+    const note: NoteContext = {
+      filePath: "Notes/Local.md",
+      fileName: "Local",
+      rawContent: "",
+      body: "Local body paragraph.",
+      frontmatter: {
+        title: "Local Title",
+        pubDate: "2026-12-06",
+        description: "Local description",
+        tags: ["local-tag"],
+      },
+      createdAt: Date.UTC(2026, 11, 6),
+      modifiedAt: Date.UTC(2026, 11, 6),
+    };
+
+    const rules: AutoFillRule[] = [
+      {
+        id: "r-desc",
+        collectionName: "*",
+        targetField: "description",
+        sourceType: "excerpt",
+        sourceValue: "100",
+        overwriteExisting: true,
+        enabled: true,
+      },
+      {
+        id: "r-author",
+        collectionName: "*",
+        targetField: "author",
+        sourceType: "static",
+        sourceValue: "LocalAuthor",
+        overwriteExisting: false,
+        enabled: true,
+      },
+    ];
+
+    const remoteFrontmatter = {
+      title: "Remote Canonical Title",
+      pubDate: "2026-01-15",
+      description: "Remote description",
+      tags: ["remote", "astro"],
+    };
+
+    const resolved = resolveFrontmatterFields(schema, "blog", note, rules, remoteFrontmatter);
+    const byName = Object.fromEntries(resolved.map((r) => [r.field.name, r]));
+
+    expect(byName.title.value).toBe("Remote Canonical Title");
+    expect(byName.title.source).toBe("remote-existing");
+    expect(byName.pubDate.value).toBe("2026-01-15");
+    expect(byName.pubDate.source).toBe("remote-existing");
+    expect(byName.description.value).toBe("Remote description");
+    expect(byName.description.source).toBe("remote-existing");
+    expect(byName.tags.value).toEqual(["remote", "astro"]);
+    expect(byName.tags.source).toBe("remote-existing");
+    // Missing in remote frontmatter -> falls back to rule
+    expect(byName.author.value).toBe("LocalAuthor");
+    expect(byName.author.source).toBe("rule");
+  });
 });

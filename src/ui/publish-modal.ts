@@ -1,4 +1,4 @@
-import { App, Modal, Notice, Setting, TFile } from "obsidian";
+import { App, Modal, Notice, setTooltip, Setting, TFile } from "obsidian";
 import {
   applyCustomFieldDescriptions,
   coerceFieldValue,
@@ -18,6 +18,7 @@ import {
 import type AstroGitHubPublisherPlugin from "../main";
 import type {
   AstroCollectionDef,
+  ExistingRemoteArticleInfo,
   NoteContext,
   ResolvedFieldValue,
 } from "../types";
@@ -33,6 +34,10 @@ export class AstroPublishModal extends Modal {
   private repoCheckStatus: "idle" | "checking" | "ready" | "error" = "idle";
   private repoCheckNote = "";
   private existingFolderMap: Map<string, string | null> | null = null;
+  private existingArticleMap = new Map<string, ExistingRemoteArticleInfo>();
+  private activeRemoteArticle: ExistingRemoteArticleInfo | null = null;
+  private useRemoteFrontmatter = true;
+  private slugLookupSeq = 0;
   private isPublishing = false;
   private isGeneratingAI = false;
 
@@ -59,10 +64,9 @@ export class AstroPublishModal extends Modal {
   private async initializeModal(): Promise<void> {
     const { contentEl } = this;
     const t = this.plugin.getStrings();
+    this.setTitle(t.modalTitle(this.file.basename));
     contentEl.empty();
     contentEl.addClass("astro-pub-modal");
-
-    contentEl.createEl("h2", { text: t.modalTitle(this.file.basename) });
 
     // If repoConfig is missing, try to auto-detect first
     if (!this.plugin.settings.repoConfig || this.plugin.settings.repoConfig.collections.length === 0) {
@@ -75,7 +79,6 @@ export class AstroPublishModal extends Modal {
         return;
       }
       contentEl.empty();
-      contentEl.createEl("h2", { text: t.modalTitle(this.file.basename) });
     }
 
     const collections = this.plugin.settings.repoConfig?.collections ?? [];
@@ -90,6 +93,8 @@ export class AstroPublishModal extends Modal {
     this.selectedCollectionName =
       collections.find((c) => c.name === this.plugin.settings.selectedCollection)?.name ??
       collections[0].name;
+    this.useRemoteFrontmatter =
+      this.plugin.settings.publishOptions.preferRemoteFrontmatter ?? true;
 
     this.renderCollectionSelector(contentEl, collections);
     this.renderSlugSection(contentEl);
@@ -156,6 +161,8 @@ export class AstroPublishModal extends Modal {
             await this.plugin.saveSettings();
             this.slugManuallyEdited = false;
             this.existingFolderMap = null;
+            this.existingArticleMap.clear();
+            this.activeRemoteArticle = null;
             this.recomputeForCollection();
             await this.refreshRepoFolderState();
           })();
@@ -175,6 +182,7 @@ export class AstroPublishModal extends Modal {
         this.slug = val.trim().toLowerCase();
         this.slugManuallyEdited = true;
         this.updateSlugStatusUI();
+        void this.syncActiveRemoteArticleForSlug(this.slug);
       });
     });
 
@@ -183,43 +191,80 @@ export class AstroPublishModal extends Modal {
         this.slugManuallyEdited = false;
         this.recomputeSlugFromTitle();
         this.updateSlugStatusUI();
+        void this.syncActiveRemoteArticleForSlug(this.slug);
       })
     );
 
     this.slugStatusEl = parent.createDiv({ cls: "astro-pub-slug-status" });
   }
 
-  private recomputeForCollection(): void {
+  private recomputeForCollection(options?: {
+    preserveManual?: boolean;
+    recomputeSlug?: boolean;
+  }): void {
+    const preserveManual = options?.preserveManual ?? false;
+    const recomputeSlug = options?.recomputeSlug ?? true;
+
+    const prevEdits = new Map<string, ResolvedFieldValue>();
+    if (preserveManual) {
+      for (const item of this.resolvedFields) {
+        if (item.source === "manual" || item.source === "ai") {
+          prevEdits.set(item.field.name, {
+            ...item,
+            value: this.manualValues[item.field.name],
+          });
+        }
+      }
+    }
+
     const col = this.getActiveCollection();
     const fieldsWithDescriptions = applyCustomFieldDescriptions(
       col.fields,
       col.name,
       this.plugin.settings.fieldDescriptions
     );
+    const remoteFm = this.useRemoteFrontmatter
+      ? (this.activeRemoteArticle?.frontmatter ?? null)
+      : null;
+
     this.resolvedFields = resolveFrontmatterFields(
       fieldsWithDescriptions,
       col.name,
       this.noteContext,
-      this.plugin.settings.autoFillRules
+      this.plugin.settings.autoFillRules,
+      remoteFm
     );
+
+    if (preserveManual && prevEdits.size > 0) {
+      this.resolvedFields = this.resolvedFields.map((item) => {
+        const edited = prevEdits.get(item.field.name);
+        return edited ? edited : item;
+      });
+    }
 
     this.manualValues = {};
     for (const item of this.resolvedFields) {
       this.manualValues[item.field.name] = item.value;
     }
 
-    // Preserve any existing custom frontmatter if option enabled
+    // Preserve any existing custom frontmatter if option enabled (remote takes priority)
     this.customFields = {};
     if (this.plugin.settings.publishOptions.preserveExtraFrontmatter) {
       const schemaNames = new Set(col.fields.map((f) => f.name));
-      for (const [k, v] of Object.entries(this.noteContext.frontmatter)) {
+      const mergedExtra = {
+        ...this.noteContext.frontmatter,
+        ...(remoteFm ?? {}),
+      };
+      for (const [k, v] of Object.entries(mergedExtra)) {
         if (!schemaNames.has(k) && v !== undefined && v !== null) {
           this.customFields[k] = Array.isArray(v) ? v.join(", ") : String(v);
         }
       }
     }
 
-    this.recomputeSlugFromTitle();
+    if (recomputeSlug) {
+      this.recomputeSlugFromTitle();
+    }
     this.renderFrontmatterForm();
     this.updateSlugStatusUI();
     void this.refreshAttachmentPreview();
@@ -267,10 +312,12 @@ export class AstroPublishModal extends Modal {
       const historyKey = `${this.selectedCollectionName}::${this.file.path}`;
       const prevSlug = this.plugin.settings.publishedHistory[historyKey]?.slug ?? "";
 
-      this.existingFolderMap = await client.inspectExistingArticleFolders(
+      const { folderTitleMap, articleMap } = await client.inspectExistingArticles(
         this.getTargetDirectory(),
         [baseSlug, prevSlug, this.slug].filter(Boolean)
       );
+      this.existingFolderMap = folderTitleMap;
+      this.existingArticleMap = articleMap;
 
       this.repoCheckStatus = "ready";
       if (!this.slugManuallyEdited) {
@@ -280,10 +327,57 @@ export class AstroPublishModal extends Modal {
         this.isOverwrite =
           existingTitle !== undefined && existingTitle?.trim() === title.trim();
       }
-      this.updateSlugStatusUI();
+
+      await this.syncActiveRemoteArticleForSlug(this.slug);
     } catch (err) {
       this.repoCheckStatus = "error";
       this.repoCheckNote = t.modalRepoCheckError((err as Error).message);
+      this.updateSlugStatusUI();
+    }
+  }
+
+  private async syncActiveRemoteArticleForSlug(targetSlug: string): Promise<void> {
+    const seq = ++this.slugLookupSeq;
+    let matched: ExistingRemoteArticleInfo | null = null;
+
+    if (
+      this.repoCheckStatus === "ready" &&
+      targetSlug &&
+      isValidCleanSlug(targetSlug) &&
+      this.existingFolderMap?.has(targetSlug)
+    ) {
+      matched = this.existingArticleMap.get(targetSlug) ?? null;
+      if (!matched) {
+        try {
+          const client = this.plugin.createGitHubClient();
+          matched = await client.getExistingRemoteArticle(
+            this.getTargetDirectory(),
+            targetSlug
+          );
+          if (seq !== this.slugLookupSeq) return;
+          if (matched) {
+            this.existingArticleMap.set(targetSlug, matched);
+            if (this.existingFolderMap) {
+              this.existingFolderMap.set(targetSlug, matched.title);
+            }
+          }
+        } catch {
+          if (seq !== this.slugLookupSeq) return;
+        }
+      }
+    }
+
+    const prevMatchedSlug = this.activeRemoteArticle?.slug ?? null;
+    this.activeRemoteArticle = matched;
+
+    if (matched && !this.isOverwrite) {
+      const title = this.getArticleTitle();
+      this.isOverwrite = matched.title !== null && matched.title.trim() === title.trim();
+    }
+
+    if (prevMatchedSlug !== (matched?.slug ?? null)) {
+      this.recomputeForCollection({ preserveManual: true, recomputeSlug: false });
+    } else {
       this.updateSlugStatusUI();
     }
   }
@@ -334,6 +428,24 @@ export class AstroPublishModal extends Modal {
         text: t.modalNewPublishBadge,
       });
     }
+
+    if (this.activeRemoteArticle) {
+      const remoteBanner = this.slugStatusEl.createDiv({
+        cls: "astro-pub-remote-fm-banner",
+      });
+      const label = remoteBanner.createEl("label", {
+        cls: "astro-pub-inline-check",
+      });
+      const cb = label.createEl("input", { type: "checkbox" });
+      cb.checked = this.useRemoteFrontmatter;
+      label.createSpan({
+        text: t.modalPreferRemoteFrontmatterToggle(this.activeRemoteArticle.markdownPath),
+      });
+      cb.addEventListener("change", () => {
+        this.useRemoteFrontmatter = cb.checked;
+        this.recomputeForCollection({ preserveManual: true, recomputeSlug: false });
+      });
+    }
   }
 
   private renderFrontmatterForm(): void {
@@ -347,8 +459,8 @@ export class AstroPublishModal extends Modal {
       const aiActions = headerBar.createDiv({ cls: "astro-pub-ai-actions" });
       const fillMissingBtn = aiActions.createEl("button", {
         text: t.btnAIFillMissing,
-        title: t.btnAIFillMissingTitle,
       });
+      setTooltip(fillMissingBtn, t.btnAIFillMissingTitle);
       fillMissingBtn.disabled = this.isGeneratingAI;
       fillMissingBtn.addEventListener("click", () => {
         void this.handleAIGenerate(true);
@@ -356,8 +468,8 @@ export class AstroPublishModal extends Modal {
 
       const fillAllBtn = aiActions.createEl("button", {
         text: t.btnAIFillAll,
-        title: t.btnAIFillAllTitle,
       });
+      setTooltip(fillAllBtn, t.btnAIFillAllTitle);
       fillAllBtn.disabled = this.isGeneratingAI;
       fillAllBtn.addEventListener("click", () => {
         void this.handleAIGenerate(false);
@@ -586,6 +698,14 @@ export class AstroPublishModal extends Modal {
         .replace(/\{\{slug\}\}/g, this.slug)
         .replace(/\{\{title\}\}/g, title);
 
+      const preservedFileNames = new Set<string>();
+      for (const val of Object.values(converted.frontmatter)) {
+        if (typeof val === "string") {
+          const m = val.trim().match(/^\.\/([^/?#]+)$/);
+          if (m) preservedFileNames.add(m[1]);
+        }
+      }
+
       const client = this.plugin.createGitHubClient();
       const result = await client.publishArticleAtomic({
         collectionDir: targetDir,
@@ -595,6 +715,7 @@ export class AstroPublishModal extends Modal {
         commitMessage,
         cleanupStaleAttachments:
           this.plugin.settings.publishOptions.cleanupStaleAttachments,
+        preservedFileNames: Array.from(preservedFileNames),
       });
 
       const historyKey = `${col.name}::${this.file.path}`;

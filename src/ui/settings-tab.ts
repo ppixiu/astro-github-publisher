@@ -5,7 +5,12 @@ import {
   Setting,
   type SettingDefinitionItem,
 } from "obsidian";
+import {
+  parseAndMergeImportedSettings,
+  stringifyPluginSettingsExport,
+} from "../settings-backup";
 import { DEFAULT_AUTO_FILL_RULES } from "../settings-defaults";
+import { ImportSettingsModal } from "./import-config-modal";
 import type AstroGitHubPublisherPlugin from "../main";
 import type {
   AstroCollectionDef,
@@ -19,6 +24,8 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
   private collectionDetailsEl: HTMLElement | null = null;
   private rulesListEl: HTMLElement | null = null;
   private aiModelSectionEl: HTMLElement | null = null;
+  private includeSecretsInExport = false;
+  private includeHistoryInExport = false;
 
   constructor(app: App, private readonly plugin: AstroGitHubPublisherPlugin) {
     super(app, plugin);
@@ -121,6 +128,18 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
               setting.settingEl.empty();
               setting.settingEl.addClass("astro-pub-full-row");
               this.renderRepoStatusBox(setting.settingEl);
+            },
+          },
+          {
+            name: t.remoteSettingsItemName,
+            desc: t.remoteSettingsItemDesc,
+            aliases: ["remote", "import", "download", "articles", "检测", "导入", "下载"],
+            render: (setting) => {
+              setting.addButton((btn) =>
+                btn
+                  .setButtonText(t.btnBrowseRemoteArticles)
+                  .onClick(() => this.plugin.openRemoteArticlesModal())
+              );
             },
           },
           {
@@ -230,6 +249,15 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
         heading: t.sectionPublishHeading,
         items: [
           {
+            name: t.preferRemoteFrontmatterName,
+            desc: t.preferRemoteFrontmatterDesc,
+            aliases: ["remote", "frontmatter", "overwrite", "优先", "远程"],
+            control: {
+              type: "toggle",
+              key: "publishOptions.preferRemoteFrontmatter",
+            },
+          },
+          {
             name: t.preserveExtraName,
             desc: t.preserveExtraDesc,
             control: {
@@ -282,6 +310,53 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
           },
         ],
       },
+      {
+        type: "group",
+        id: "config-backup",
+        heading: t.sectionBackupHeading,
+        items: [
+          {
+            name: t.exportIncludeSecretsName,
+            desc: t.exportIncludeSecretsDesc,
+            aliases: ["export", "token", "secret", "密钥", "导出"],
+            render: (setting) => {
+              setting.addToggle((tg) =>
+                tg.setValue(this.includeSecretsInExport).onChange((v) => {
+                  this.includeSecretsInExport = v;
+                })
+              );
+            },
+          },
+          {
+            name: t.exportIncludeHistoryName,
+            desc: t.exportIncludeHistoryDesc,
+            aliases: ["export", "history", "历史", "导出"],
+            render: (setting) => {
+              setting.addToggle((tg) =>
+                tg.setValue(this.includeHistoryInExport).onChange((v) => {
+                  this.includeHistoryInExport = v;
+                })
+              );
+            },
+          },
+          {
+            name: t.exportConfigName,
+            desc: t.exportConfigDesc,
+            aliases: ["export", "backup", "json", "导出", "备份"],
+            render: (setting) => {
+              this.attachExportConfigButtons(setting);
+            },
+          },
+          {
+            name: t.importConfigName,
+            desc: t.importConfigDesc,
+            aliases: ["import", "restore", "json", "导入", "恢复"],
+            render: (setting) => {
+              this.attachImportConfigButtons(setting);
+            },
+          },
+        ],
+      },
     ];
   }
 
@@ -302,6 +377,8 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
         return s.ai.model;
       case "ai.reasoningEffort":
         return s.ai.reasoningEffort;
+      case "publishOptions.preferRemoteFrontmatter":
+        return s.publishOptions.preferRemoteFrontmatter;
       case "publishOptions.preserveExtraFrontmatter":
         return s.publishOptions.preserveExtraFrontmatter;
       case "publishOptions.cleanupStaleAttachments":
@@ -349,6 +426,9 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
       case "ai.reasoningEffort":
         s.ai.reasoningEffort = String(value ?? "none") as ReasoningEffort;
         break;
+      case "publishOptions.preferRemoteFrontmatter":
+        s.publishOptions.preferRemoteFrontmatter = Boolean(value);
+        break;
       case "publishOptions.preserveExtraFrontmatter":
         s.publishOptions.preserveExtraFrontmatter = Boolean(value);
         break;
@@ -376,7 +456,7 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
     const savePromise = this.plugin.saveSettings();
     if (languageChanged) {
       this.plugin.registerCommands();
-      window.requestAnimationFrame(() => {
+      this.containerEl.win.requestAnimationFrame(() => {
         this.update();
       });
     }
@@ -832,5 +912,114 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
       .setName(t.aiModelName)
       .setDesc(t.aiModelDesc);
     this.attachAIModelControls(modelSetting);
+  }
+
+  private attachExportConfigButtons(setting: Setting): void {
+    const t = this.plugin.getStrings();
+    setting
+      .addButton((btn) =>
+        btn
+          .setCta()
+          .setButtonText(t.btnExportConfigFile)
+          .onClick(() => {
+            const s = this.plugin.getStrings();
+            const jsonText = stringifyPluginSettingsExport(this.plugin.settings, {
+              includeSecrets: this.includeSecretsInExport,
+              includeHistory: this.includeHistoryInExport,
+            });
+            const dateTag = new Date().toISOString().slice(0, 10);
+            const fileName = `astro-github-publisher-config-${dateTag}.json`;
+            const blob = new Blob([jsonText], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const doc = this.containerEl.doc;
+            const anchor = doc.createElement("a");
+            anchor.href = url;
+            anchor.download = fileName;
+            doc.body.appendChild(anchor);
+            anchor.click();
+            anchor.remove();
+            URL.revokeObjectURL(url);
+            new Notice(s.noticeExportConfigSuccess(fileName));
+          })
+      )
+      .addButton((btn) =>
+        btn.setButtonText(t.btnCopyConfigJson).onClick(() => {
+          void (async () => {
+            const s = this.plugin.getStrings();
+            const jsonText = stringifyPluginSettingsExport(this.plugin.settings, {
+              includeSecrets: this.includeSecretsInExport,
+              includeHistory: this.includeHistoryInExport,
+            });
+            try {
+              await navigator.clipboard.writeText(jsonText);
+              new Notice(s.noticeCopyConfigSuccess);
+            } catch (err) {
+              new Notice(s.noticeCopyConfigFailed((err as Error).message));
+            }
+          })();
+        })
+      );
+  }
+
+  private attachImportConfigButtons(setting: Setting): void {
+    const t = this.plugin.getStrings();
+    setting
+      .addButton((btn) =>
+        btn.setButtonText(t.btnImportConfigFile).onClick(() => {
+          this.triggerImportFromFile();
+        })
+      )
+      .addButton((btn) =>
+        btn.setButtonText(t.btnImportConfigText).onClick(() => {
+          new ImportSettingsModal(this.app, this.plugin, async (rawJson) => {
+            await this.applyImportedConfigJson(rawJson);
+          }).open();
+        })
+      );
+  }
+
+  private triggerImportFromFile(): void {
+    const input = this.containerEl.doc.createElement("input");
+    input.type = "file";
+    input.accept = ".json,application/json";
+    input.addEventListener("change", () => {
+      void (async () => {
+        const file = input.files?.[0];
+        if (!file) return;
+        const s = this.plugin.getStrings();
+        try {
+          const text = await file.text();
+          await this.applyImportedConfigJson(text);
+        } catch (err) {
+          new Notice(s.noticeImportConfigFailed((err as Error).message));
+        } finally {
+          input.remove();
+        }
+      })();
+    });
+    input.click();
+  }
+
+  private async applyImportedConfigJson(rawJson: string): Promise<void> {
+    const { settings, summary } = parseAndMergeImportedSettings(
+      rawJson,
+      this.plugin.settings
+    );
+    this.plugin.settings = settings;
+    await this.plugin.saveSettings();
+    this.plugin.registerCommands();
+    this.update();
+    this.refreshCollectionDetails();
+    this.refreshRulesList();
+    this.refreshAIModelControls();
+
+    const s = this.plugin.getStrings();
+    new Notice(
+      s.noticeImportConfigSuccess(
+        summary.rulesCount,
+        summary.directoryOverridesCount,
+        summary.importedSecrets
+      )
+    );
   }
 }

@@ -8,7 +8,10 @@ import type {
   AstroCollectionDef,
   AstroRepoConfig,
   AttachmentAsset,
+  ExistingRemoteArticleInfo,
   GitHubSettings,
+  RemoteArticleAttachment,
+  RemoteArticleSummary,
 } from "../types";
 
 export interface HttpResponse {
@@ -66,14 +69,18 @@ export function utf8ToBase64(text: string): string {
   return uint8ArrayToBase64(new TextEncoder().encode(text));
 }
 
-export function base64ToUtf8(base64: string): string {
+export function base64ToUint8Array(base64: string): Uint8Array {
   const clean = base64.replace(/\s+/g, "");
   const binary = atob(clean);
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) {
     bytes[i] = binary.charCodeAt(i);
   }
-  return new TextDecoder("utf-8").decode(bytes);
+  return bytes;
+}
+
+export function base64ToUtf8(base64: string): string {
+  return new TextDecoder("utf-8").decode(base64ToUint8Array(base64));
 }
 
 function encodeRepoPath(path: string): string {
@@ -189,6 +196,15 @@ export class GitHubAstroClient {
     return this.settings.branch.trim() || "main";
   }
 
+  private buildGitHubUrl(repoPath: string, kind: "tree" | "blob"): string {
+    const owner = encodeURIComponent(this.settings.owner.trim());
+    const repo = encodeURIComponent(this.settings.repo.trim());
+    const branch = encodeURIComponent(this.branchName());
+    const clean = normalizeRepoDirectory(repoPath);
+    const encoded = clean ? `/${encodeRepoPath(clean)}` : "";
+    return `https://github.com/${owner}/${repo}/${kind}/${branch}${encoded}`;
+  }
+
   async testConnection(): Promise<RepoTestResult> {
     interface RepoResp {
       full_name: string;
@@ -231,14 +247,65 @@ export class GitHubAstroClient {
     };
   }
 
+  async getFileBytes(
+    path: string,
+    fallbackSha?: string
+  ): Promise<{ data: Uint8Array; sha: string } | null> {
+    interface ContentResp {
+      type: string;
+      content?: string;
+      sha: string;
+    }
+    const encoded = encodeRepoPath(path);
+    const branch = encodeURIComponent(this.branchName());
+    const data = await this.request<ContentResp>(
+      `${this.repoPrefix()}/contents/${encoded}?ref=${branch}`,
+      "GET",
+      undefined,
+      true
+    );
+    if (data && data.type === "file") {
+      if (data.content) {
+        return {
+          data: base64ToUint8Array(data.content),
+          sha: data.sha,
+        };
+      }
+      const blobSha = data.sha || fallbackSha;
+      if (blobSha) {
+        interface BlobContentResp {
+          content?: string;
+          encoding?: string;
+          sha: string;
+        }
+        const blob = await this.request<BlobContentResp>(
+          `${this.repoPrefix()}/git/blobs/${encodeURIComponent(blobSha)}`,
+          "GET",
+          undefined,
+          true
+        );
+        if (blob?.content && blob.encoding === "base64") {
+          return {
+            data: base64ToUint8Array(blob.content),
+            sha: blob.sha || blobSha,
+          };
+        }
+      }
+    }
+    return null;
+  }
+
   async listDirectory(
     dirPath: string
-  ): Promise<Array<{ name: string; path: string; type: "file" | "dir"; sha: string }>> {
+  ): Promise<
+    Array<{ name: string; path: string; type: "file" | "dir"; sha: string; size?: number }>
+  > {
     interface DirEntry {
       name: string;
       path: string;
       type: "file" | "dir" | "symlink" | "submodule";
       sha: string;
+      size?: number;
     }
     const clean = normalizeRepoDirectory(dirPath);
     const encoded = clean ? `/${encodeRepoPath(clean)}` : "";
@@ -259,6 +326,7 @@ export class GitHubAstroClient {
         path: item.path,
         type: item.type as "file" | "dir",
         sha: item.sha,
+        size: item.size,
       }));
   }
 
@@ -377,6 +445,233 @@ export class GitHubAstroClient {
     };
   }
 
+  private extractTitleFromContent(frontmatter: Record<string, unknown>, body: string): string | null {
+    if (typeof frontmatter.title === "string" && frontmatter.title.trim()) {
+      return frontmatter.title.trim();
+    }
+    const h1 = body.match(/^\s*#\s+(.+?)\s*$/m);
+    if (h1 && h1[1].trim()) {
+      return h1[1].replace(/[*_`[\]]/g, "").trim();
+    }
+    return null;
+  }
+
+  private async readRemoteMarkdownByCandidates(
+    paths: string[]
+  ): Promise<{ path: string; fileName: string; content: string; sha: string } | null> {
+    for (const candidatePath of paths) {
+      const file = await this.getFileText(candidatePath);
+      if (file) {
+        const parts = candidatePath.split("/");
+        return {
+          path: candidatePath,
+          fileName: parts[parts.length - 1] ?? candidatePath,
+          content: file.content,
+          sha: file.sha,
+        };
+      }
+    }
+    return null;
+  }
+
+  async getExistingRemoteArticle(
+    collectionDir: string,
+    slug: string,
+    kindHint?: "folder" | "file"
+  ): Promise<ExistingRemoteArticleInfo | null> {
+    const cleanDir = normalizeRepoDirectory(collectionDir);
+    const prefix = cleanDir ? `${cleanDir}/` : "";
+    const candidates: Array<{ path: string; kind: "folder" | "file" }> = [];
+    if (kindHint !== "file") {
+      candidates.push(
+        { path: `${prefix}${slug}/index.md`, kind: "folder" },
+        { path: `${prefix}${slug}/index.mdx`, kind: "folder" }
+      );
+    }
+    if (kindHint !== "folder") {
+      candidates.push(
+        { path: `${prefix}${slug}.md`, kind: "file" },
+        { path: `${prefix}${slug}.mdx`, kind: "file" }
+      );
+    }
+
+    const matched = await this.readRemoteMarkdownByCandidates(candidates.map((c) => c.path));
+    if (!matched) {
+      return null;
+    }
+    const kind = candidates.find((c) => c.path === matched.path)?.kind ?? "folder";
+    const { frontmatter, body } = splitFrontmatterAndBody(matched.content);
+    return {
+      slug,
+      title: this.extractTitleFromContent(frontmatter, body),
+      frontmatter,
+      markdownPath: matched.path,
+      kind,
+    };
+  }
+
+  async listRemoteArticles(
+    collectionDir: string,
+    options?: { concurrency?: number }
+  ): Promise<RemoteArticleSummary[]> {
+    const cleanDir = normalizeRepoDirectory(collectionDir);
+    const entries = await this.listDirectory(cleanDir);
+    const prefix = cleanDir ? `${cleanDir}/` : "";
+
+    type CandidateTask = {
+      slug: string;
+      kind: "folder" | "file";
+      folderPath?: string;
+      candidatePaths: string[];
+    };
+    const tasks: CandidateTask[] = [];
+    const seenSlugs = new Set<string>();
+
+    for (const entry of entries) {
+      if (entry.type === "dir") {
+        seenSlugs.add(entry.name);
+        tasks.push({
+          slug: entry.name,
+          kind: "folder",
+          folderPath: entry.path,
+          candidatePaths: [`${prefix}${entry.name}/index.md`, `${prefix}${entry.name}/index.mdx`],
+        });
+      }
+    }
+    for (const entry of entries) {
+      if (entry.type === "file" && /\.(md|mdx)$/i.test(entry.name)) {
+        const fileSlug = entry.name.replace(/\.(md|mdx)$/i, "");
+        if (!seenSlugs.has(fileSlug)) {
+          seenSlugs.add(fileSlug);
+          tasks.push({
+            slug: fileSlug,
+            kind: "file",
+            candidatePaths: [entry.path],
+          });
+        }
+      }
+    }
+
+    const concurrency = Math.max(1, options?.concurrency ?? 5);
+    const results: RemoteArticleSummary[] = [];
+    let cursor = 0;
+
+    const worker = async () => {
+      while (cursor < tasks.length) {
+        const task = tasks[cursor++];
+        const file = await this.readRemoteMarkdownByCandidates(task.candidatePaths);
+        if (!file) continue;
+        const { frontmatter, body } = splitFrontmatterAndBody(file.content);
+        const title = this.extractTitleFromContent(frontmatter, body) ?? task.slug;
+        results.push({
+          slug: task.slug,
+          kind: task.kind,
+          folderPath: task.folderPath,
+          markdownPath: file.path,
+          markdownFileName: file.fileName,
+          sha: file.sha,
+          title,
+          frontmatter,
+          body,
+          rawContent: file.content,
+          htmlUrl: this.buildGitHubUrl(task.folderPath ?? file.path, task.kind === "folder" ? "tree" : "blob"),
+        });
+      }
+    };
+
+    await Promise.all(Array.from({ length: Math.min(concurrency, tasks.length || 1) }, () => worker()));
+
+    const getDateTs = (fm: Record<string, unknown>): number => {
+      for (const k of ["pubDate", "publishedAt", "publishDate", "date", "updatedDate", "createdAt"]) {
+        const val = fm[k];
+        if (val instanceof Date && !Number.isNaN(val.getTime())) return val.getTime();
+        if (typeof val === "string" || typeof val === "number") {
+          const t = Date.parse(String(val));
+          if (!Number.isNaN(t)) return t;
+        }
+      }
+      return 0;
+    };
+
+    results.sort((a, b) => {
+      const diff = getDateTs(b.frontmatter) - getDateTs(a.frontmatter);
+      return diff !== 0 ? diff : a.slug.localeCompare(b.slug);
+    });
+    return results;
+  }
+
+  async getRemoteArticleAttachments(
+    article: RemoteArticleSummary
+  ): Promise<RemoteArticleAttachment[]> {
+    if (article.kind !== "folder" || !article.folderPath) {
+      return [];
+    }
+    const items = await this.listDirectory(article.folderPath);
+    return items
+      .filter((item) => item.type === "file" && item.name !== article.markdownFileName)
+      .map((item) => ({
+        name: item.name,
+        path: item.path,
+        sha: item.sha,
+        size: item.size,
+      }));
+  }
+
+  async inspectExistingArticles(
+    collectionDir: string,
+    candidateSlugs: string[]
+  ): Promise<{
+    folderTitleMap: Map<string, string | null>;
+    articleMap: Map<string, ExistingRemoteArticleInfo>;
+  }> {
+    const cleanDir = normalizeRepoDirectory(collectionDir);
+    const entries = await this.listDirectory(cleanDir);
+    const folderTitleMap = new Map<string, string | null>();
+    const articleMap = new Map<string, ExistingRemoteArticleInfo>();
+
+    const dirs = entries.filter((e) => e.type === "dir");
+    for (const dir of dirs) {
+      folderTitleMap.set(dir.name, null);
+    }
+
+    const mdFiles = entries.filter(
+      (e) => e.type === "file" && /\.(md|mdx)$/i.test(e.name)
+    );
+    for (const file of mdFiles) {
+      const fileSlug = file.name.replace(/\.(md|mdx)$/i, "");
+      if (!folderTitleMap.has(fileSlug)) {
+        folderTitleMap.set(fileSlug, null);
+      }
+    }
+
+    const prefixes = candidateSlugs.filter(Boolean);
+    const targets: Array<{ slug: string; kind: "folder" | "file" }> = [];
+    for (const d of dirs) {
+      if (prefixes.some((p) => d.name === p || d.name.startsWith(`${p}-`))) {
+        targets.push({ slug: d.name, kind: "folder" });
+      }
+    }
+    for (const f of mdFiles) {
+      const fileSlug = f.name.replace(/\.(md|mdx)$/i, "");
+      if (
+        !targets.some((t) => t.slug === fileSlug) &&
+        prefixes.some((p) => fileSlug === p || fileSlug.startsWith(`${p}-`))
+      ) {
+        targets.push({ slug: fileSlug, kind: "file" });
+      }
+    }
+
+    for (const target of targets) {
+      const info = await this.getExistingRemoteArticle(cleanDir, target.slug, target.kind);
+      if (info) {
+        folderTitleMap.set(target.slug, info.title);
+        articleMap.set(target.slug, info);
+      }
+    }
+
+    return { folderTitleMap, articleMap };
+  }
+
   /**
    * Inspect existing subdirectories under `collectionDir` and fetch the `title`
    * from `index.md` (or `index.mdx`) for any folder whose name matches `candidatePrefix`
@@ -386,33 +681,8 @@ export class GitHubAstroClient {
     collectionDir: string,
     candidateSlugs: string[]
   ): Promise<Map<string, string | null>> {
-    const cleanDir = normalizeRepoDirectory(collectionDir);
-    const entries = await this.listDirectory(cleanDir);
-    const result = new Map<string, string | null>();
-
-    const dirs = entries.filter((e) => e.type === "dir");
-    for (const dir of dirs) {
-      result.set(dir.name, null);
-    }
-
-    const prefixes = candidateSlugs.filter(Boolean);
-    const foldersToRead = dirs.filter((d) =>
-      prefixes.some((p) => d.name === p || d.name.startsWith(`${p}-`))
-    );
-
-    for (const folder of foldersToRead) {
-      const indexMd =
-        (await this.getFileText(`${cleanDir}/${folder.name}/index.md`)) ??
-        (await this.getFileText(`${cleanDir}/${folder.name}/index.mdx`));
-      if (indexMd) {
-        const { frontmatter } = splitFrontmatterAndBody(indexMd.content);
-        const title =
-          typeof frontmatter.title === "string" ? frontmatter.title.trim() : null;
-        result.set(folder.name, title);
-      }
-    }
-
-    return result;
+    const { folderTitleMap } = await this.inspectExistingArticles(collectionDir, candidateSlugs);
+    return folderTitleMap;
   }
 
   /**
@@ -426,6 +696,7 @@ export class GitHubAstroClient {
     attachments: AttachmentAsset[];
     commitMessage: string;
     cleanupStaleAttachments: boolean;
+    preservedFileNames?: string[];
   }): Promise<PublishArticleResult> {
     const cleanDir = normalizeRepoDirectory(params.collectionDir);
     const articleFolderPath = `${cleanDir}/${params.slug}`;
@@ -461,6 +732,7 @@ export class GitHubAstroClient {
       const keepNames = new Set<string>([
         "index.md",
         ...params.attachments.map((a) => a.sanitizedFileName),
+        ...(params.preservedFileNames ?? []),
       ]);
       for (const item of existingFiles) {
         if (item.type === "file" && !keepNames.has(item.name)) {

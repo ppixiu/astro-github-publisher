@@ -8,9 +8,12 @@ import type {
 export interface LocaleStrings {
   // Plugin commands & menus
   ribbonPublish: string;
+  ribbonBrowseRemote: string;
   commandPublishNote: string;
   commandRefreshConfig: string;
+  commandBrowseRemote: string;
   fileMenuPublish: string;
+  folderMenuImportRemote: string;
   noticeOpenMarkdownFirst: string;
   noticeConfigureGitHubFirst: string;
   noticeConfigRefreshed: (count: number) => string;
@@ -24,6 +27,7 @@ export interface LocaleStrings {
   sectionRulesHeading: string;
   sectionAIHeading: string;
   sectionPublishHeading: string;
+  sectionBackupHeading: string;
 
   // Language setting
   languageName: string;
@@ -56,6 +60,9 @@ export interface LocaleStrings {
   repoNotDetectedYet: string;
   repoStatusLine: (isAstro: boolean, configPath?: string) => string;
   repoWarningsPrefix: string;
+  remoteSettingsItemName: string;
+  remoteSettingsItemDesc: string;
+  btnBrowseRemoteArticles: string;
   defaultCollectionName: string;
   defaultCollectionDesc: string;
   collectionDetailsItemName: string;
@@ -106,6 +113,8 @@ export interface LocaleStrings {
   aiReasoningOptions: Record<"none" | "low" | "medium" | "high", string>;
 
   // Publish options
+  preferRemoteFrontmatterName: string;
+  preferRemoteFrontmatterDesc: string;
   preserveExtraName: string;
   preserveExtraDesc: string;
   cleanupStaleName: string;
@@ -138,6 +147,7 @@ export interface LocaleStrings {
   modalOverwriteBadge: string;
   modalCollisionWarning: string;
   modalNewPublishBadge: string;
+  modalPreferRemoteFrontmatterToggle: (path: string) => string;
   modalFrontmatterHeading: string;
   btnAIFillMissing: string;
   btnAIFillMissingTitle: string;
@@ -161,13 +171,102 @@ export interface LocaleStrings {
   noticeNoEmptyFieldsForAI: string;
   noticeAIGenerated: (count: number) => string;
   aiSourceDetail: (model: string) => string;
+
+  // Remote articles browser & importer
+  remoteModalTitle: string;
+  remoteCollectionName: string;
+  remoteCollectionDesc: string;
+  remoteTargetDirName: string;
+  remoteTargetDirDesc: string;
+  btnScanRemote: string;
+  remoteEmptyDirWarn: string;
+  remoteScanning: (dir: string) => string;
+  remoteFoundCount: (count: number, dir: string) => string;
+  remoteNoneFound: (dir: string) => string;
+  remoteScanFailed: (msg: string) => string;
+  remoteSearchPlaceholder: string;
+  btnSelectAll: string;
+  btnDeselectAll: string;
+  remoteFilterEmpty: string;
+  remoteLocalLinkedBadge: string;
+  remoteMetaDate: string;
+  remoteMetaTags: string;
+  btnInspectArticle: string;
+  btnImportOne: string;
+  btnBackToList: string;
+  btnOpenOnGitHub: string;
+  btnImportThisArticle: string;
+  remoteDetailSlug: string;
+  remoteDetailPath: string;
+  remoteDetailFormat: string;
+  remoteDetailPubDate: string;
+  remoteDetailUpdatedDate: string;
+  remoteDetailDraft: string;
+  remoteDetailTags: string;
+  remoteDetailDescription: string;
+  remoteDetailWordCount: string;
+  remoteDetailLocalNote: string;
+  remoteDetailAttachmentsHeading: string;
+  remoteLoadingAttachments: string;
+  remoteNoAttachments: string;
+  remoteDetailFrontmatterHeading: string;
+  remoteDetailBodyPreviewHeading: string;
+  remoteImportHeading: string;
+  remoteLocalDirName: string;
+  remoteLocalDirDesc: string;
+  remoteIncludeAttachmentsName: string;
+  remoteIncludeAttachmentsDesc: string;
+  remoteSubfolderName: string;
+  remoteSubfolderDesc: string;
+  remoteOverwriteLocalName: string;
+  remoteOverwriteLocalDesc: string;
+  btnClose: string;
+  btnImportSelected: (count: number) => string;
+  btnImporting: string;
+  noticeRemoteImportSummary: (
+    imported: number,
+    skipped: number,
+    attachments: number,
+    failed: number
+  ) => string;
+
+  // Config export / import
+  exportIncludeSecretsName: string;
+  exportIncludeSecretsDesc: string;
+  exportIncludeHistoryName: string;
+  exportIncludeHistoryDesc: string;
+  exportConfigName: string;
+  exportConfigDesc: string;
+  btnExportConfigFile: string;
+  btnCopyConfigJson: string;
+  importConfigName: string;
+  importConfigDesc: string;
+  btnImportConfigFile: string;
+  btnImportConfigText: string;
+  importModalTitle: string;
+  importModalDesc: string;
+  importModalPlaceholder: string;
+  btnConfirmImport: string;
+  noticeExportConfigSuccess: (fileName: string) => string;
+  noticeCopyConfigSuccess: string;
+  noticeCopyConfigFailed: (msg: string) => string;
+  noticeImportEmptyText: string;
+  noticeImportConfigSuccess: (
+    rulesCount: number,
+    overridesCount: number,
+    importedSecrets: boolean
+  ) => string;
+  noticeImportConfigFailed: (msg: string) => string;
 }
 
 const ZH_STRINGS: LocaleStrings = {
   ribbonPublish: "发布到 Astro GitHub",
+  ribbonBrowseRemote: "检测 / 导入 Astro 仓库已发布文章",
   commandPublishNote: "发布当前文章到 Astro GitHub",
   commandRefreshConfig: "识别 / 刷新 Astro 仓库配置",
+  commandBrowseRemote: "检测 / 导入 Astro 仓库已发布文章",
   fileMenuPublish: "发布到 Astro GitHub",
+  folderMenuImportRemote: "导入 Astro 仓库文章到此目录",
   noticeOpenMarkdownFirst: "请先打开一篇 Markdown 笔记后再发布。",
   noticeConfigureGitHubFirst: "请先在插件设置中配置 GitHub Token、仓库所有者和仓库名称。",
   noticeConfigRefreshed: (count) => `Astro 配置刷新成功，共发现 ${count} 个集合。`,
@@ -180,6 +279,7 @@ const ZH_STRINGS: LocaleStrings = {
   sectionRulesHeading: "3. Frontmatter 自动填充规则",
   sectionAIHeading: "4. AI 自动生成 Frontmatter (OpenAI 兼容)",
   sectionPublishHeading: "5. Markdown 转换与目录规则",
+  sectionBackupHeading: "6. 配置导入与导出",
 
   languageName: "界面语言 (Language)",
   languageDesc: "切换插件设置页、发布弹窗及命令面板 (Ctrl+P) 的显示语言。",
@@ -215,6 +315,9 @@ const ZH_STRINGS: LocaleStrings = {
   repoStatusLine: (isAstro, configPath) =>
     `Astro 仓库: ${isAstro ? "已确认" : "未检测到 astro.config"} | 配置文件: ${configPath ?? "未找到"}`,
   repoWarningsPrefix: "提示",
+  remoteSettingsItemName: "远程仓库已发布文章检测与导入",
+  remoteSettingsItemDesc: "扫描目标目录已发布文章，查看文章基本信息并下载导入到本地 Obsidian。",
+  btnBrowseRemoteArticles: "检测 / 导入远程文章",
   defaultCollectionName: "默认文章集合 (define)",
   defaultCollectionDesc: "选择仓库中 defineCollection 定义的目标文章集合。",
   collectionDetailsItemName: "集合目录与 Schema 字段描述",
@@ -305,6 +408,8 @@ const ZH_STRINGS: LocaleStrings = {
     high: "高 (high)",
   },
 
+  preferRemoteFrontmatterName: "更新已有文章时优先使用远程仓库 Frontmatter",
+  preferRemoteFrontmatterDesc: "发布时若检测到远程仓库已存在同名文章，优先沿用远程仓库的 Frontmatter 字段值，仅缺失字段从本地填充。",
   preserveExtraName: "保留未在 Schema 中声明的 Frontmatter 字段",
   preserveExtraDesc: "关闭时仅输出目标 Astro schema 识别的字段，避免校验报错。",
   cleanupStaleName: "覆盖更新时清理旧附件",
@@ -346,6 +451,8 @@ const ZH_STRINGS: LocaleStrings = {
   modalOverwriteBadge: "覆盖更新: 检测到同标题文章目录已存在，本次发布将覆盖更新。",
   modalCollisionWarning: "注意: 仓库中已存在同名目录且标题不同，建议点击「按标题重新生成」自动去重。",
   modalNewPublishBadge: "新建发布: 将创建新的唯一文章目录。",
+  modalPreferRemoteFrontmatterToggle: (path) =>
+    `已检测到远程文章 (${path})，优先使用远程仓库 Frontmatter`,
   modalFrontmatterHeading: "Frontmatter 字段",
   btnAIFillMissing: "✨ AI 补全空字段",
   btnAIFillMissingTitle: "仅对当前缺失或为空的字段使用 AI 生成",
@@ -353,6 +460,7 @@ const ZH_STRINGS: LocaleStrings = {
   btnAIFillAllTitle: "根据文章内容和字段描述重新生成全部可写字段",
   modalNoSchemaInModal: "目标集合未定义 Schema 字段，您可以直接发布或添加自定义字段。",
   sourceBadgeLabels: {
+    "remote-existing": "远程已有",
     rule: "自动规则",
     "frontmatter-exact": "原字段匹配",
     "frontmatter-alias": "智能别名匹配",
@@ -379,27 +487,108 @@ const ZH_STRINGS: LocaleStrings = {
   noticeNoEmptyFieldsForAI: "当前没有需要 AI 补全的空字段。",
   noticeAIGenerated: (count) => `AI 已生成并更新 ${count} 个字段。`,
   aiSourceDetail: (model) => `AI 生成 (${model})`,
+
+  remoteModalTitle: "远程仓库已发布文章检测与导入",
+  remoteCollectionName: "选择 Astro 集合",
+  remoteCollectionDesc: "切换集合会自动更新下方要检测的目标仓库目录。",
+  remoteTargetDirName: "目标仓库目录",
+  remoteTargetDirDesc: "输入仓库中存放文章的目录路径（支持文件夹型 index.md/mdx 与单文件 .md/mdx）。",
+  btnScanRemote: "检测文章",
+  remoteEmptyDirWarn: "请先输入要检测的远程仓库目录。",
+  remoteScanning: (dir) => `正在扫描远程仓库目录: ${dir} ...`,
+  remoteFoundCount: (count, dir) => `已在 ${dir} 检测到 ${count} 篇已发布文章`,
+  remoteNoneFound: (dir) => `目录 ${dir} 中未检测到任何 Markdown 文章。`,
+  remoteScanFailed: (msg) => `扫描失败: ${msg}`,
+  remoteSearchPlaceholder: "按标题、slug、标签或摘要过滤...",
+  btnSelectAll: "全选",
+  btnDeselectAll: "取消全选",
+  remoteFilterEmpty: "没有符合过滤条件的文章。",
+  remoteLocalLinkedBadge: "本地已关联",
+  remoteMetaDate: "日期",
+  remoteMetaTags: "标签",
+  btnInspectArticle: "查看信息",
+  btnImportOne: "下载导入",
+  btnBackToList: "← 返回列表",
+  btnOpenOnGitHub: "在 GitHub 查看",
+  btnImportThisArticle: "下载导入此文章",
+  remoteDetailSlug: "Slug / 目录名",
+  remoteDetailPath: "仓库文件路径",
+  remoteDetailFormat: "文章格式",
+  remoteDetailPubDate: "发布日期",
+  remoteDetailUpdatedDate: "更新日期",
+  remoteDetailDraft: "草稿状态",
+  remoteDetailTags: "标签",
+  remoteDetailDescription: "摘要 / 描述",
+  remoteDetailWordCount: "正文字符数",
+  remoteDetailLocalNote: "已关联本地笔记",
+  remoteDetailAttachmentsHeading: "远程目录附件",
+  remoteLoadingAttachments: "正在加载附件列表...",
+  remoteNoAttachments: "该文章目录下没有额外附件。",
+  remoteDetailFrontmatterHeading: "完整 Frontmatter",
+  remoteDetailBodyPreviewHeading: "正文预览",
+  remoteImportHeading: "下载导入到本地 Obsidian",
+  remoteLocalDirName: "本地 Obsidian 目标目录",
+  remoteLocalDirDesc: "留空则导入到 Vault 根目录；可输入新路径或从已有目录选择。",
+  remoteIncludeAttachmentsName: "同时下载文章附件",
+  remoteIncludeAttachmentsDesc: "自动拉取远程文章目录中的图片等附件并保持本地引用可用。",
+  remoteSubfolderName: "每篇文章独立子目录",
+  remoteSubfolderDesc: "开启后保存为「目标目录/slug/标题.md」（与附件同目录，避免文件名冲突）。",
+  remoteOverwriteLocalName: "覆盖本地已存在的同名文件",
+  remoteOverwriteLocalDesc: "关闭时若本地已存在同名笔记将自动跳过。",
+  btnClose: "关闭",
+  btnImportSelected: (count) => `下载导入选中 (${count})`,
+  btnImporting: "正在导入...",
+  noticeRemoteImportSummary: (imported, skipped, attachments, failed) =>
+    `导入完成：成功 ${imported} 篇（附件 ${attachments} 个）${skipped > 0 ? `，跳过已存在 ${skipped} 篇` : ""}${failed > 0 ? `，失败 ${failed} 篇` : ""}`,
+
+  exportIncludeSecretsName: "导出包含敏感密钥 (Token / API Key)",
+  exportIncludeSecretsDesc: "默认关闭以保护隐私；仅在个人多设备完整迁移时建议开启。",
+  exportIncludeHistoryName: "导出包含已发布历史记录",
+  exportIncludeHistoryDesc: "导出笔记路径与远程 slug 的本地映射历史。",
+  exportConfigName: "导出插件配置",
+  exportConfigDesc: "将当前仓库设置、集合覆盖、字段描述、自动规则及发布选项导出为 JSON。",
+  btnExportConfigFile: "导出为 JSON 文件",
+  btnCopyConfigJson: "复制配置 JSON",
+  importConfigName: "导入插件配置",
+  importConfigDesc: "从导出的 JSON 文件（或插件 data.json）恢复配置；若导入文件不含密钥则保留当前密钥。",
+  btnImportConfigFile: "从 JSON 文件导入",
+  btnImportConfigText: "粘贴 JSON 导入",
+  importModalTitle: "粘贴 JSON 导入配置",
+  importModalDesc: "请粘贴由本插件导出的 JSON 配置文本（也兼容插件 data.json 原文）。",
+  importModalPlaceholder: "{\n  \"pluginId\": \"astro-github-publisher\",\n  \"exportVersion\": 1,\n  ...\n}",
+  btnConfirmImport: "确认导入",
+  noticeExportConfigSuccess: (fileName) => `配置已导出: ${fileName}`,
+  noticeCopyConfigSuccess: "配置 JSON 已复制到剪贴板。",
+  noticeCopyConfigFailed: (msg) => `复制失败: ${msg}`,
+  noticeImportEmptyText: "请先粘贴配置 JSON 内容。",
+  noticeImportConfigSuccess: (rulesCount, overridesCount, importedSecrets) =>
+    `配置导入成功：已应用 ${rulesCount} 条自动规则、${overridesCount} 个目录覆盖${importedSecrets ? "（含凭证）" : "（已保留当前本地凭证）"}。`,
+  noticeImportConfigFailed: (msg) => `配置导入失败: ${msg}`,
 };
 
 const EN_STRINGS: LocaleStrings = {
   ribbonPublish: "Publish to Astro GitHub",
+  ribbonBrowseRemote: "Inspect / import published Astro articles",
   commandPublishNote: "Publish current note to Astro GitHub",
   commandRefreshConfig: "Detect / refresh Astro repository config",
+  commandBrowseRemote: "Inspect / import published Astro articles",
   fileMenuPublish: "Publish to Astro GitHub",
+  folderMenuImportRemote: "Import remote Astro articles here",
   noticeOpenMarkdownFirst: "Please open a Markdown note before publishing.",
   noticeConfigureGitHubFirst: "Please configure GitHub Token, owner, and repository in plugin settings first.",
   noticeConfigRefreshed: (count) => `Astro config refreshed: found ${count} collection(s).`,
   noticeRefreshFailed: (msg) => `Refresh failed: ${msg}`,
 
-  settingsTitle: "Astro GitHub Publisher Settings",
-  sectionGeneralHeading: "0. General & Language",
-  sectionGitHubHeading: "1. GitHub Repository & Credentials",
-  sectionAstroHeading: "2. Astro Collections (define) & Schema",
-  sectionRulesHeading: "3. Frontmatter Auto-Fill Rules",
-  sectionAIHeading: "4. AI Frontmatter Generation (OpenAI-Compatible)",
-  sectionPublishHeading: "5. Markdown Conversion & Directory Rules",
+  settingsTitle: "Astro GitHub Publisher settings",
+  sectionGeneralHeading: "0. General & language",
+  sectionGitHubHeading: "1. GitHub repository & credentials",
+  sectionAstroHeading: "2. Astro collections (define) & schema",
+  sectionRulesHeading: "3. Frontmatter auto-fill rules",
+  sectionAIHeading: "4. AI frontmatter generation (OpenAI-compatible)",
+  sectionPublishHeading: "5. Markdown conversion & directory rules",
+  sectionBackupHeading: "6. Settings import & export",
 
-  languageName: "Interface Language",
+  languageName: "Interface language",
   languageDesc: "Switch UI language for settings, publish modal, and Command Palette (Ctrl+P) commands.",
   languageOptions: {
     auto: "Follow Obsidian language",
@@ -407,20 +596,20 @@ const EN_STRINGS: LocaleStrings = {
     en: "English",
   },
 
-  tokenName: "GitHub Personal Access Token",
+  tokenName: "GitHub personal access token",
   tokenDesc: "Requires repository read & write access (Contents: Read and write).",
   tokenPlaceholder: "ghp_xxxxxxxxxxxx or github_pat_xxxx",
-  ownerName: "Repository Owner",
+  ownerName: "Repository owner",
   ownerDesc: "GitHub username or organization name.",
-  repoName: "Repository Name",
+  repoName: "Repository name",
   repoDesc: "Target Astro blog repository name.",
-  branchName: "Target Branch",
+  branchName: "Target branch",
   branchDesc: "Branch to commit published articles to (leave blank to use default branch).",
-  connTestName: "Connection Test & Detection",
+  connTestName: "Connection test & detection",
   connTestDesc: "Verify GitHub credentials and auto-detect Astro content collections.",
-  btnTestConnection: "Test Connection",
+  btnTestConnection: "Test connection",
   btnTesting: "Testing...",
-  btnDetectConfig: "Detect Astro Config",
+  btnDetectConfig: "Detect Astro config",
   btnDetecting: "Detecting...",
   noticeConnSuccess: (fullName, defaultBranch, canPush) =>
     `Connected: ${fullName} (default branch: ${defaultBranch}${canPush ? "" : ", warning: no push permission"})`,
@@ -428,60 +617,63 @@ const EN_STRINGS: LocaleStrings = {
   noticeDetectSuccess: (count) => `Detection complete: found ${count} collection(s).`,
   noticeDetectFailed: (msg) => `Detection failed: ${msg}`,
 
-  repoStatusItemName: "Repository Detection Status",
-  repoNotDetectedYet: "No repository config detected yet. Enter GitHub credentials above and click \"Detect Astro Config\".",
+  repoStatusItemName: "Repository detection status",
+  repoNotDetectedYet: "No repository config detected yet. Enter GitHub credentials above and click \"Detect Astro config\".",
   repoStatusLine: (isAstro, configPath) =>
     `Astro repo: ${isAstro ? "Confirmed" : "astro.config not found"} | Config file: ${configPath ?? "Not found"}`,
   repoWarningsPrefix: "Warnings",
-  defaultCollectionName: "Default Collection (define)",
+  remoteSettingsItemName: "Published articles detection & import",
+  remoteSettingsItemDesc: "Scan target repo directories, inspect remote article metadata, and download into Obsidian.",
+  btnBrowseRemoteArticles: "Inspect / import remote articles",
+  defaultCollectionName: "Default collection (define)",
   defaultCollectionDesc: "Select the target collection defined via defineCollection in the repository.",
-  collectionDetailsItemName: "Directory & Schema Field Descriptions",
+  collectionDetailsItemName: "Directory & schema field descriptions",
   collectionDetailsItemDesc: "Override target directory and customize field descriptions for AI.",
-  dirOverrideName: "Detected Directory (Optional Override)",
+  dirOverrideName: "Detected directory (optional override)",
   dirOverrideDesc: (dir, loaderType) => `Detected directory: ${dir} (${loaderType})`,
   schemaFieldsHeading: (count) =>
-    `Detected Frontmatter Fields (${count}) — customize descriptions to guide AI generation`,
+    `Detected frontmatter fields (${count}) — customize descriptions to guide AI generation`,
   noSchemaFieldsDesc: "No Zod schema fields parsed for this collection. You can fill fields manually or preserve existing frontmatter.",
   schemaTableHeaders: ["Field", "Type", "Required", "Default", "Description (for AI)", "Action"],
   requiredYes: "Required",
   requiredNo: "Optional",
   schemaDescPlaceholderDefault: "Describe field (e.g. 2-5 concise technical tags)",
   schemaDescPlaceholderFromZod: (desc) => `Schema: ${desc}`,
-  btnAddAutoRule: "+ Auto Rule",
+  btnAddAutoRule: "+ Auto rule",
   noticeRuleAdded: (fieldName) => `Added auto-fill rule for "${fieldName}"`,
 
-  rulesItemName: "Auto-Fill Rules List",
+  rulesItemName: "Auto-fill rules list",
   rulesItemDesc: "Configure rules for fields like id/slug (pinyin URL slug, word count, reading time, templates, etc.).",
   rulesSectionIntro:
     "When note frontmatter differs from target fields, smart alias matching runs first, followed by these rules. Supports pinyin URL slugs for id/slug, word count, reading time, and template expressions.",
-  ruleScopeTitle: "Target Collection",
+  ruleScopeTitle: "Target collection",
   ruleAllCollections: "All collections (*)",
   ruleTargetPlaceholder: "Target field (e.g. id / pubDate)",
-  ruleSourceTitle: "Fill Source",
+  ruleSourceTitle: "Fill source",
   ruleOverwriteTitle: "Overwrite existing frontmatter value",
   ruleOverwriteLabel: "Overwrite",
   ruleEnabledLabel: "Enabled",
   btnDeleteRule: "Delete",
-  btnAddRule: "+ Add Rule",
-  btnResetRules: "Reset Defaults",
+  btnAddRule: "+ Add rule",
+  btnResetRules: "Reset defaults",
   sourceTypeLabels: {
-    frontmatter: "Frontmatter Key Mapping",
-    noteTitle: "Article Title (Title / H1 / Filename)",
-    fileName: "Note Filename",
-    folderName: "Parent Folder Name",
-    pinyinSlug: "Title to Pinyin URL Slug",
-    titleSlug: "Title to URL Slug (Preserve Chars)",
-    shortHash: "Deterministic Short Hash ID",
-    currentDate: "Current Publish Date",
-    fileCreatedDate: "File Created Date",
-    fileModifiedDate: "File Modified Date",
-    excerpt: "First Paragraph Excerpt",
-    firstImage: "First Image in Note",
-    inlineTags: "Extract Inline #tags",
-    wordCount: "Body Word Count",
-    readingTime: "Estimated Reading Minutes",
-    static: "Static Value",
-    template: "Template Expression ({{...}})",
+    frontmatter: "Frontmatter key mapping",
+    noteTitle: "Article title (title / H1 / filename)",
+    fileName: "Note filename",
+    folderName: "Parent folder name",
+    pinyinSlug: "Title to pinyin URL slug",
+    titleSlug: "Title to URL slug (preserve chars)",
+    shortHash: "Deterministic short hash ID",
+    currentDate: "Current publish date",
+    fileCreatedDate: "File created date",
+    fileModifiedDate: "File modified date",
+    excerpt: "First paragraph excerpt",
+    firstImage: "First image in note",
+    inlineTags: "Extract inline #tags",
+    wordCount: "Body word count",
+    readingTime: "Estimated reading minutes",
+    static: "Static value",
+    template: "Template expression ({{...}})",
   },
   sourceValuePlaceholders: {
     frontmatter: "Source key(s), comma-separated (e.g. date,created)",
@@ -503,46 +695,48 @@ const EN_STRINGS: LocaleStrings = {
     template: "e.g. {{date:YYYY}}-{{pinyinSlug}}",
   },
 
-  aiBaseUrlName: "API Base URL",
+  aiBaseUrlName: "API base URL",
   aiBaseUrlDesc: "OpenAI-compatible endpoint URL, e.g. https://api.openai.com/v1.",
-  aiApiKeyName: "API Key",
+  aiApiKeyName: "API key",
   aiApiKeyDesc: "Bearer API key (leave blank for local unauthenticated endpoints like Ollama).",
   aiModelName: "Model",
-  aiModelDesc: "Click \"Fetch Models\" to load available models, or type a model ID manually.",
+  aiModelDesc: "Click \"Fetch models\" to load available models, or type a model ID manually.",
   aiModelSelectPlaceholder: "-- Select from fetched models --",
   aiModelInputPlaceholder: "e.g. gpt-4o-mini / deepseek-chat",
-  btnFetchModels: "Fetch Models",
+  btnFetchModels: "Fetch models",
   btnFetchingModels: "Fetching...",
   noticeModelsFetched: (count) => `Fetched ${count} model(s).`,
-  aiReasoningName: "Reasoning Effort",
+  aiReasoningName: "Reasoning effort",
   aiReasoningDesc: "For reasoning models supporting reasoning_effort; choose \"Disabled\" to omit this parameter.",
   aiReasoningOptions: {
-    none: "Disabled (Default)",
+    none: "Disabled (default)",
     low: "Low (low)",
     medium: "Medium (medium)",
     high: "High (high)",
   },
 
-  preserveExtraName: "Preserve Unmapped Frontmatter Fields",
+  preferRemoteFrontmatterName: "Prefer remote frontmatter when updating",
+  preferRemoteFrontmatterDesc: "When an existing remote article is detected during publishing, prioritize remote frontmatter values and fill only missing fields locally.",
+  preserveExtraName: "Preserve unmapped frontmatter fields",
   preserveExtraDesc: "When disabled, only fields declared in the target Astro schema are output.",
-  cleanupStaleName: "Clean Up Stale Attachments on Overwrite",
+  cleanupStaleName: "Clean up stale attachments on overwrite",
   cleanupStaleDesc: "Remove unreferenced attachments in the article directory when overwriting an existing post.",
-  slugModeName: "Directory & Attachment Naming Mode",
+  slugModeName: "Directory & attachment naming mode",
   slugModeDesc: "By default preserves original characters (including CJK) and replaces spaces/special chars with hyphens (-).",
   slugModeOptions: {
-    preserve: "Preserve title characters, escape spaces & special chars (Default)",
-    pinyin: "Convert Chinese to Pinyin (ASCII only)",
+    preserve: "Preserve title characters, escape spaces & special chars (default)",
+    pinyin: "Convert Chinese to pinyin (ASCII only)",
   },
-  includeHashName: "Always Append Short Hash to Directory",
+  includeHashName: "Always append short hash to directory",
   includeHashDesc: "By default a short hash is appended only on collisions or symbol-only titles; when enabled, all article folders include a deterministic hash.",
-  calloutModeName: "Obsidian Callout Conversion",
+  calloutModeName: "Obsidian callout conversion",
   calloutModeDesc: "Convert `> [!note]` callouts to standard Astro-compatible Markdown.",
   calloutModeOptions: {
-    blockquote: "Standard Blockquote (> **Note: Title**)",
-    "gfm-alert": "GFM Alert (> [!NOTE])",
+    blockquote: "Standard blockquote (> **Note: title**)",
+    "gfm-alert": "GFM alert (> [!NOTE])",
     keep: "Keep as-is",
   },
-  commitTemplateName: "Commit Message Template",
+  commitTemplateName: "Commit message template",
   commitTemplateDesc: "Supported variables: {{collection}}, {{slug}}, {{title}}",
 
   modalTitle: (fileName) => `Publish to Astro GitHub: ${fileName}`,
@@ -550,39 +744,42 @@ const EN_STRINGS: LocaleStrings = {
   modalDetectFailed: (msg) =>
     `Failed to auto-detect Astro config: ${msg}. Please configure GitHub credentials in plugin settings first.`,
   modalNoCollections: "No Astro defineCollection entries found in the repository. Please check your repo or settings.",
-  modalTargetCollectionName: "Target Collection (define)",
+  modalTargetCollectionName: "Target collection (define)",
   modalConfigFileDesc: (path) => `Config file: ${path ?? "Unknown"}`,
-  modalSlugName: "Unique Article Directory (Slug)",
+  modalSlugName: "Unique article directory (slug)",
   modalSlugDesc:
     "Preserves title characters and escapes spaces/special characters to hyphens (-). Re-publishing with the same title overwrites the directory.",
-  btnRegenerateSlug: "Regenerate from Title",
+  btnRegenerateSlug: "Regenerate from title",
   modalTargetPath: (path) => `Target path: ${path}`,
   modalInvalidSlug: "Invalid directory name: no spaces or special characters allowed (letters, numbers, and hyphens only).",
   modalCheckingRepo: "Checking repository for existing article with the same title...",
   modalRepoCheckError: (msg) => `Repository check failed: ${msg}`,
-  modalOverwriteBadge: "Overwrite Update: Found existing directory with the same title; this publish will overwrite it.",
-  modalCollisionWarning: "Warning: Directory exists with a different title. Click \"Regenerate from Title\" to disambiguate.",
-  modalNewPublishBadge: "New Publish: A new unique article directory will be created.",
-  modalFrontmatterHeading: "Frontmatter Fields",
-  btnAIFillMissing: "✨ AI Fill Empty",
+  modalOverwriteBadge: "Overwrite update: found existing directory with the same title; this publish will overwrite it.",
+  modalCollisionWarning: "Warning: directory exists with a different title. Click \"Regenerate from title\" to disambiguate.",
+  modalNewPublishBadge: "New publish: a new unique article directory will be created.",
+  modalPreferRemoteFrontmatterToggle: (path) =>
+    `Existing remote article detected (${path}) — prefer remote frontmatter`,
+  modalFrontmatterHeading: "Frontmatter fields",
+  btnAIFillMissing: "✨ AI fill empty",
   btnAIFillMissingTitle: "Generate values with AI only for missing or empty fields",
-  btnAIFillAll: "✨ AI Generate All",
+  btnAIFillAll: "✨ AI generate all",
   btnAIFillAllTitle: "Regenerate all writable fields with AI based on note content and field descriptions",
   modalNoSchemaInModal: "Target collection has no defined schema fields. You can publish directly.",
   sourceBadgeLabels: {
-    rule: "Auto Rule",
-    "frontmatter-exact": "Exact Match",
-    "frontmatter-alias": "Smart Alias",
+    "remote-existing": "Remote existing",
+    rule: "Auto rule",
+    "frontmatter-exact": "Exact match",
+    "frontmatter-alias": "Smart alias",
     "smart-inference": "Inferred",
-    "schema-default": "Schema Default",
-    ai: "AI Generated",
+    "schema-default": "Schema default",
+    ai: "AI generated",
     manual: "Manual",
     missing: "Missing",
   },
   modalSelectEmptyOption: "-- Select --",
   modalArrayPlaceholder: "Comma-separated, e.g. astro, obsidian",
   modalInputPlaceholder: (fieldName) => `Enter ${fieldName}`,
-  modalAttachmentsHeading: (count) => `Local Attachments & Content Check (${count} file(s))`,
+  modalAttachmentsHeading: (count) => `Local attachments & content check (${count} file(s))`,
   modalNoAttachments: "No local attachments detected for upload.",
   modalConversionWarnings: (warnings) => `Conversion warnings: ${warnings}`,
   btnCancel: "Cancel",
@@ -596,6 +793,83 @@ const EN_STRINGS: LocaleStrings = {
   noticeNoEmptyFieldsForAI: "No empty fields need AI generation.",
   noticeAIGenerated: (count) => `AI generated and updated ${count} field(s).`,
   aiSourceDetail: (model) => `AI generated (${model})`,
+
+  remoteModalTitle: "Inspect & import remote Astro articles",
+  remoteCollectionName: "Astro collection",
+  remoteCollectionDesc: "Switching collections updates the target repository directory below.",
+  remoteTargetDirName: "Target repository directory",
+  remoteTargetDirDesc: "Repository path containing articles (supports folder index.md/mdx and flat .md/mdx files).",
+  btnScanRemote: "Scan articles",
+  remoteEmptyDirWarn: "Please enter a repository directory to scan.",
+  remoteScanning: (dir) => `Scanning repository directory: ${dir} ...`,
+  remoteFoundCount: (count, dir) => `Found ${count} published article(s) in ${dir}`,
+  remoteNoneFound: (dir) => `No Markdown articles found in ${dir}.`,
+  remoteScanFailed: (msg) => `Scan failed: ${msg}`,
+  remoteSearchPlaceholder: "Filter by title, slug, tag, or description...",
+  btnSelectAll: "Select all",
+  btnDeselectAll: "Deselect all",
+  remoteFilterEmpty: "No articles match the current filter.",
+  remoteLocalLinkedBadge: "Linked locally",
+  remoteMetaDate: "Date",
+  remoteMetaTags: "Tags",
+  btnInspectArticle: "View info",
+  btnImportOne: "Import",
+  btnBackToList: "← Back to list",
+  btnOpenOnGitHub: "Open on GitHub",
+  btnImportThisArticle: "Import this article",
+  remoteDetailSlug: "Slug / folder",
+  remoteDetailPath: "Repository path",
+  remoteDetailFormat: "Format",
+  remoteDetailPubDate: "Publish date",
+  remoteDetailUpdatedDate: "Updated date",
+  remoteDetailDraft: "Draft",
+  remoteDetailTags: "Tags",
+  remoteDetailDescription: "Description",
+  remoteDetailWordCount: "Body characters",
+  remoteDetailLocalNote: "Linked local note",
+  remoteDetailAttachmentsHeading: "Remote folder attachments",
+  remoteLoadingAttachments: "Loading attachments...",
+  remoteNoAttachments: "No additional attachments in this article folder.",
+  remoteDetailFrontmatterHeading: "Full frontmatter",
+  remoteDetailBodyPreviewHeading: "Body preview",
+  remoteImportHeading: "Download & import to Obsidian",
+  remoteLocalDirName: "Local Obsidian folder",
+  remoteLocalDirDesc: "Leave empty for vault root; type a new path or choose an existing folder.",
+  remoteIncludeAttachmentsName: "Download attachments",
+  remoteIncludeAttachmentsDesc: "Fetch images and assets from the remote article folder and keep links working.",
+  remoteSubfolderName: "Subfolder per article",
+  remoteSubfolderDesc: "Save as <target>/<slug>/<title>.md alongside attachments to avoid filename collisions.",
+  remoteOverwriteLocalName: "Overwrite existing local files",
+  remoteOverwriteLocalDesc: "When disabled, existing local files with the same path are skipped.",
+  btnClose: "Close",
+  btnImportSelected: (count) => `Import selected (${count})`,
+  btnImporting: "Importing...",
+  noticeRemoteImportSummary: (imported, skipped, attachments, failed) =>
+    `Import complete: ${imported} imported (${attachments} attachment(s))${skipped > 0 ? `, ${skipped} skipped` : ""}${failed > 0 ? `, ${failed} failed` : ""}`,
+
+  exportIncludeSecretsName: "Include secrets in export (token / API key)",
+  exportIncludeSecretsDesc: "Disabled by default for safety; enable only when migrating between your own trusted devices.",
+  exportIncludeHistoryName: "Include published history",
+  exportIncludeHistoryDesc: "Include local note-to-slug publish mapping history in the export.",
+  exportConfigName: "Export settings",
+  exportConfigDesc: "Export repository settings, directory overrides, field descriptions, auto-fill rules, and publish options as JSON.",
+  btnExportConfigFile: "Export to JSON file",
+  btnCopyConfigJson: "Copy JSON",
+  importConfigName: "Import settings",
+  importConfigDesc: "Restore settings from an exported JSON file (or data.json). Existing local secrets are preserved if omitted.",
+  btnImportConfigFile: "Import from JSON file",
+  btnImportConfigText: "Paste JSON to import",
+  importModalTitle: "Import settings from JSON",
+  importModalDesc: "Paste configuration JSON exported by this plugin (or raw data.json content).",
+  importModalPlaceholder: "{\n  \"pluginId\": \"astro-github-publisher\",\n  \"exportVersion\": 1,\n  ...\n}",
+  btnConfirmImport: "Import settings",
+  noticeExportConfigSuccess: (fileName) => `Settings exported: ${fileName}`,
+  noticeCopyConfigSuccess: "Settings JSON copied to clipboard.",
+  noticeCopyConfigFailed: (msg) => `Copy failed: ${msg}`,
+  noticeImportEmptyText: "Please paste configuration JSON first.",
+  noticeImportConfigSuccess: (rulesCount, overridesCount, importedSecrets) =>
+    `Settings imported: ${rulesCount} auto-fill rule(s), ${overridesCount} directory override(s)${importedSecrets ? " (with credentials)" : " (kept local credentials)"}.`,
+  noticeImportConfigFailed: (msg) => `Import failed: ${msg}`,
 };
 
 export function resolveLocale(

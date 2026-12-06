@@ -64,6 +64,41 @@ function isPlainObject(val: unknown): val is Record<string, unknown> {
   return Boolean(val) && typeof val === "object" && !Array.isArray(val);
 }
 
+function isUnknownArray(val: unknown): val is unknown[] {
+  return Array.isArray(val);
+}
+
+function clonePluginSettings(settings: PluginSettings): PluginSettings {
+  return {
+    ...settings,
+    github: { ...settings.github },
+    ai: {
+      ...settings.ai,
+      availableModels: [...settings.ai.availableModels],
+    },
+    directoryOverrides: { ...settings.directoryOverrides },
+    fieldDescriptions: sanitizeFieldDescriptions(settings.fieldDescriptions),
+    repoConfig: settings.repoConfig
+      ? {
+          ...settings.repoConfig,
+          warnings: [...settings.repoConfig.warnings],
+          collections: settings.repoConfig.collections.map((col) => ({
+            ...col,
+            fields: col.fields.map((f) => ({
+              ...f,
+              enumValues: f.enumValues ? [...f.enumValues] : undefined,
+            })),
+          })),
+        }
+      : null,
+    autoFillRules: settings.autoFillRules.map((r) => ({ ...r })),
+    publishOptions: { ...settings.publishOptions },
+    publishedHistory: Object.fromEntries(
+      Object.entries(settings.publishedHistory).map(([k, v]) => [k, { ...v }])
+    ),
+  };
+}
+
 export function exportPluginSettings(
   settings: PluginSettings,
   options?: SettingsExportOptions
@@ -71,7 +106,7 @@ export function exportPluginSettings(
   const includeSecrets = Boolean(options?.includeSecrets);
   const includeHistory = Boolean(options?.includeHistory);
 
-  const cloned = JSON.parse(JSON.stringify(settings)) as PluginSettings;
+  const cloned = clonePluginSettings(settings);
   if (!includeSecrets) {
     cloned.github.token = "";
     cloned.ai.apiKey = "";
@@ -122,8 +157,8 @@ function sanitizeFieldDescriptions(
 }
 
 function sanitizeAutoFillRules(raw: unknown, fallback: AutoFillRule[]): AutoFillRule[] {
-  if (!Array.isArray(raw)) {
-    return JSON.parse(JSON.stringify(fallback)) as AutoFillRule[];
+  if (!isUnknownArray(raw)) {
+    return fallback.map((r) => ({ ...r }));
   }
   const rules: AutoFillRule[] = [];
   for (let i = 0; i < raw.length; i++) {
@@ -173,7 +208,7 @@ export function parseAndMergeImportedSettings(
 ): { settings: PluginSettings; summary: SettingsImportSummary } {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(rawJson);
+    parsed = JSON.parse(rawJson) as unknown;
   } catch {
     throw new Error("Invalid JSON format.");
   }
@@ -228,24 +263,43 @@ export function parseAndMergeImportedSettings(
       ? sanitizeStringRecord(payload.directoryOverrides)
       : { ...currentSettings.directoryOverrides };
 
-  const fieldDescriptions =
+  const fieldDescriptions: Record<string, Record<string, string>> =
     payload.fieldDescriptions !== undefined
       ? sanitizeFieldDescriptions(payload.fieldDescriptions)
-      : JSON.parse(JSON.stringify(currentSettings.fieldDescriptions));
+      : sanitizeFieldDescriptions(currentSettings.fieldDescriptions);
 
-  const autoFillRules =
+  const autoFillRules: AutoFillRule[] =
     payload.autoFillRules !== undefined
       ? sanitizeAutoFillRules(payload.autoFillRules, DEFAULT_AUTO_FILL_RULES)
-      : (JSON.parse(JSON.stringify(currentSettings.autoFillRules)) as AutoFillRule[]);
+      : currentSettings.autoFillRules.map((r) => ({ ...r }));
 
   const importedHistory = sanitizePublishedHistory(payload.publishedHistory);
   const importedHistoryCount = Object.keys(importedHistory).length;
 
-  const repoConfig = isPlainObject(payload.repoConfig) && Array.isArray(payload.repoConfig.collections)
-    ? (JSON.parse(JSON.stringify(payload.repoConfig)) as AstroRepoConfig)
-    : payload.repoConfig === null
-      ? null
-      : currentSettings.repoConfig;
+  const repoConfig: AstroRepoConfig | null =
+    isPlainObject(payload.repoConfig) && isUnknownArray(payload.repoConfig.collections)
+      ? ({
+          isAstroRepo: Boolean(payload.repoConfig.isAstroRepo),
+          astroConfigPath:
+            typeof payload.repoConfig.astroConfigPath === "string"
+              ? payload.repoConfig.astroConfigPath
+              : undefined,
+          contentConfigPath:
+            typeof payload.repoConfig.contentConfigPath === "string"
+              ? payload.repoConfig.contentConfigPath
+              : undefined,
+          collections: payload.repoConfig.collections as AstroRepoConfig["collections"],
+          detectedAt:
+            typeof payload.repoConfig.detectedAt === "number"
+              ? payload.repoConfig.detectedAt
+              : Date.now(),
+          warnings: isUnknownArray(payload.repoConfig.warnings)
+            ? payload.repoConfig.warnings.filter((w): w is string => typeof w === "string")
+            : [],
+        } satisfies AstroRepoConfig)
+      : payload.repoConfig === null
+        ? null
+        : currentSettings.repoConfig;
 
   const merged: PluginSettings = {
     language: VALID_LANGUAGES.has(langCandidate) ? langCandidate : currentSettings.language,
@@ -260,7 +314,7 @@ export function parseAndMergeImportedSettings(
       baseUrl: typeof rawAi.baseUrl === "string" ? rawAi.baseUrl.trim() : currentSettings.ai.baseUrl,
       apiKey: importedApiKey || currentSettings.ai.apiKey,
       model: typeof rawAi.model === "string" ? rawAi.model.trim() : currentSettings.ai.model,
-      availableModels: Array.isArray(rawAi.availableModels)
+      availableModels: isUnknownArray(rawAi.availableModels)
         ? rawAi.availableModels.filter((m): m is string => typeof m === "string")
         : [...currentSettings.ai.availableModels],
       reasoningEffort: VALID_REASONING.has(reasoningCandidate)

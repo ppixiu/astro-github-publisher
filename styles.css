@@ -545,3 +545,7 @@
   resize: vertical;
   min-height: 200px;
 }
+
+.astro-pub-hidden-control {
+  display: none;
+}

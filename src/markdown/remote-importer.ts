@@ -32,7 +32,7 @@ export function normalizeVaultPath(raw: string): string {
 
 export function sanitizeObsidianFileName(name: string, fallback = "untitled"): string {
   const cleaned = name
-    .replace(/[\\/:*?"<>|#^\[\]]+/g, "-")
+    .replace(/[\\/:*?"<>|#^[\]]+/g, "-")
     .replace(/\s+/g, " ")
     .trim()
     .replace(/^[.\s-]+|[.\s-]+$/g, "");

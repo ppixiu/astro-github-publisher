@@ -931,11 +931,10 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
             const fileName = `astro-github-publisher-config-${dateTag}.json`;
             const blob = new Blob([jsonText], { type: "application/json" });
             const url = URL.createObjectURL(blob);
-            const doc = this.containerEl.doc;
-            const anchor = doc.createElement("a");
-            anchor.href = url;
-            anchor.download = fileName;
-            doc.body.appendChild(anchor);
+            const anchor = this.containerEl.createEl("a", {
+              cls: "astro-pub-hidden-control",
+              attr: { href: url, download: fileName },
+            });
             anchor.click();
             anchor.remove();
             URL.revokeObjectURL(url);
@@ -979,9 +978,14 @@ export class AstroPublisherSettingTab extends PluginSettingTab {
   }
 
   private triggerImportFromFile(): void {
-    const input = this.containerEl.doc.createElement("input");
-    input.type = "file";
-    input.accept = ".json,application/json";
+    const input = this.containerEl.createEl("input", {
+      type: "file",
+      cls: "astro-pub-hidden-control",
+      attr: { accept: ".json,application/json" },
+    });
+    input.addEventListener("cancel", () => {
+      input.remove();
+    });
     input.addEventListener("change", () => {
       void (async () => {
         const file = input.files?.[0];

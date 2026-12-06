@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   importRemoteArticleToVault,
+  sanitizeObsidianFileName,
   type VaultWriteAdapter,
 } from "../src/markdown/remote-importer";
 import type { RemoteArticleSummary } from "../src/types";
@@ -110,5 +111,9 @@ describe("remote article importer", () => {
       fetchFileBytes: async () => null,
     });
     expect(skipped.status).toBe("skipped-exists");
+  });
+
+  it("sanitizes Obsidian reserved filename characters including brackets", () => {
+    expect(sanitizeObsidianFileName("My [Draft] Post: Test?#1")).toBe("My -Draft- Post- Test-1");
   });
 });

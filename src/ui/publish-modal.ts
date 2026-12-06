@@ -18,21 +18,9 @@ import {
 import type AstroGitHubPublisherPlugin from "../main";
 import type {
   AstroCollectionDef,
-  FieldFillSource,
   NoteContext,
   ResolvedFieldValue,
 } from "../types";
-
-const SOURCE_BADGE_LABELS: Record<FieldFillSource, string> = {
-  rule: "自动规则",
-  "frontmatter-exact": "原字段匹配",
-  "frontmatter-alias": "智能别名匹配",
-  "smart-inference": "智能推断",
-  "schema-default": "Schema 默认",
-  ai: "AI 生成",
-  manual: "手动填写",
-  missing: "待填写",
-};
 
 export class AstroPublishModal extends Modal {
   private selectedCollectionName = "";
@@ -70,32 +58,31 @@ export class AstroPublishModal extends Modal {
 
   private async initializeModal(): Promise<void> {
     const { contentEl } = this;
+    const t = this.plugin.getStrings();
     contentEl.empty();
     contentEl.addClass("astro-pub-modal");
 
-    contentEl.createEl("h2", { text: `发布到 Astro GitHub: ${this.file.basename}` });
+    contentEl.createEl("h2", { text: t.modalTitle(this.file.basename) });
 
     // If repoConfig is missing, try to auto-detect first
     if (!this.plugin.settings.repoConfig || this.plugin.settings.repoConfig.collections.length === 0) {
       const loadingEl = contentEl.createDiv({ cls: "astro-pub-info-box" });
-      loadingEl.setText("正在连接 GitHub 并自动识别 Astro 配置文件...");
+      loadingEl.setText(t.modalDetectingConfig);
       try {
         await this.plugin.refreshAstroRepoConfig();
       } catch (err) {
-        loadingEl.setText(
-          `未能自动识别 Astro 配置: ${(err as Error).message}。请先在插件设置中配置 GitHub 凭证。`
-        );
+        loadingEl.setText(t.modalDetectFailed((err as Error).message));
         return;
       }
       contentEl.empty();
-      contentEl.createEl("h2", { text: `发布到 Astro GitHub: ${this.file.basename}` });
+      contentEl.createEl("h2", { text: t.modalTitle(this.file.basename) });
     }
 
     const collections = this.plugin.settings.repoConfig?.collections ?? [];
     if (collections.length === 0) {
       contentEl.createDiv({
         cls: "astro-pub-warn-text",
-        text: "未在仓库中找到任何 Astro defineCollection 配置，请检查仓库或设置。",
+        text: t.modalNoCollections,
       });
       return;
     }
@@ -111,11 +98,11 @@ export class AstroPublishModal extends Modal {
     this.previewContainerEl = contentEl.createDiv({ cls: "astro-pub-preview-section" });
 
     const footerEl = contentEl.createDiv({ cls: "astro-pub-modal-footer" });
-    const cancelBtn = footerEl.createEl("button", { text: "取消" });
+    const cancelBtn = footerEl.createEl("button", { text: t.btnCancel });
     cancelBtn.addEventListener("click", () => this.close());
 
     this.publishBtnEl = footerEl.createEl("button", {
-      text: "发布到 GitHub",
+      text: t.btnPublish,
       cls: "mod-cta",
     });
     this.publishBtnEl.addEventListener("click", () => void this.handlePublish());
@@ -152,9 +139,10 @@ export class AstroPublishModal extends Modal {
     parent: HTMLElement,
     collections: AstroCollectionDef[]
   ): void {
+    const t = this.plugin.getStrings();
     new Setting(parent)
-      .setName("目标文章集合 (define)")
-      .setDesc(`配置文件: ${this.plugin.settings.repoConfig?.contentConfigPath ?? "未知"}`)
+      .setName(t.modalTargetCollectionName)
+      .setDesc(t.modalConfigFileDesc(this.plugin.settings.repoConfig?.contentConfigPath))
       .addDropdown((dd) => {
         for (const c of collections) {
           const dir = this.plugin.settings.directoryOverrides[c.name] || c.directory;
@@ -176,9 +164,10 @@ export class AstroPublishModal extends Modal {
   }
 
   private renderSlugSection(parent: HTMLElement): void {
+    const t = this.plugin.getStrings();
     const slugSetting = new Setting(parent)
-      .setName("文章唯一目录名 (Slug)")
-      .setDesc("默认保留原标题文字并转义空格与特殊字符为连字符 (-)，不含空格和特殊字符；同标题文章再次发布将覆盖更新。");
+      .setName(t.modalSlugName)
+      .setDesc(t.modalSlugDesc);
 
     slugSetting.addText((text) => {
       this.slugInputEl = text.inputEl;
@@ -190,7 +179,7 @@ export class AstroPublishModal extends Modal {
     });
 
     slugSetting.addButton((btn) =>
-      btn.setButtonText("按标题重新生成").onClick(() => {
+      btn.setButtonText(t.btnRegenerateSlug).onClick(() => {
         this.slugManuallyEdited = false;
         this.recomputeSlugFromTitle();
         this.updateSlugStatusUI();
@@ -263,8 +252,9 @@ export class AstroPublishModal extends Modal {
   }
 
   private async refreshRepoFolderState(): Promise<void> {
+    const t = this.plugin.getStrings();
     this.repoCheckStatus = "checking";
-    this.repoCheckNote = "正在检查仓库中是否已存在同标题文章...";
+    this.repoCheckNote = t.modalCheckingRepo;
     this.updateSlugStatusUI();
 
     try {
@@ -293,26 +283,27 @@ export class AstroPublishModal extends Modal {
       this.updateSlugStatusUI();
     } catch (err) {
       this.repoCheckStatus = "error";
-      this.repoCheckNote = `仓库状态检查失败: ${(err as Error).message}`;
+      this.repoCheckNote = t.modalRepoCheckError((err as Error).message);
       this.updateSlugStatusUI();
     }
   }
 
   private updateSlugStatusUI(): void {
     if (!this.slugStatusEl) return;
+    const t = this.plugin.getStrings();
     this.slugStatusEl.empty();
 
     const targetDir = this.getTargetDirectory();
     const fullPath = `${targetDir}/${this.slug || "<invalid>"}/index.md`;
     this.slugStatusEl.createDiv({
       cls: "astro-pub-target-path",
-      text: `目标路径: ${fullPath}`,
+      text: t.modalTargetPath(fullPath),
     });
 
     if (!isValidCleanSlug(this.slug)) {
       this.slugStatusEl.createDiv({
         cls: "astro-pub-error-text",
-        text: "目录名格式无效：不能包含空格或特殊字符，仅允许字母/文字、数字与连字符 (-)。",
+        text: t.modalInvalidSlug,
       });
       return;
     }
@@ -330,52 +321,53 @@ export class AstroPublishModal extends Modal {
     } else if (this.isOverwrite) {
       this.slugStatusEl.createDiv({
         cls: "astro-pub-badge-overwrite",
-        text: "覆盖更新: 检测到同标题文章目录已存在，本次发布将覆盖更新。",
+        text: t.modalOverwriteBadge,
       });
     } else if (this.existingFolderMap?.has(this.slug)) {
       this.slugStatusEl.createDiv({
         cls: "astro-pub-warn-text",
-        text: "注意: 仓库中已存在同名目录且标题不同，建议点击「按标题重新生成」自动去重。",
+        text: t.modalCollisionWarning,
       });
     } else {
       this.slugStatusEl.createDiv({
         cls: "astro-pub-badge-new",
-        text: "新建发布: 将创建新的唯一文章目录。",
+        text: t.modalNewPublishBadge,
       });
     }
   }
 
   private renderFrontmatterForm(): void {
+    const t = this.plugin.getStrings();
     this.formContainerEl.empty();
 
     const headerBar = this.formContainerEl.createDiv({ cls: "astro-pub-form-header" });
-    headerBar.createEl("h3", { text: "Frontmatter 字段" });
+    headerBar.createEl("h3", { text: t.modalFrontmatterHeading });
 
     if (this.resolvedFields.length > 0) {
       const aiActions = headerBar.createDiv({ cls: "astro-pub-ai-actions" });
       const fillMissingBtn = aiActions.createEl("button", {
-        text: "✨ AI 补全空字段",
-        title: "仅对当前缺失或为空的字段使用 AI 生成",
+        text: t.btnAIFillMissing,
+        title: t.btnAIFillMissingTitle,
       });
       fillMissingBtn.disabled = this.isGeneratingAI;
       fillMissingBtn.addEventListener("click", () => {
-        void this.handleAIGenerate(true, fillMissingBtn);
+        void this.handleAIGenerate(true);
       });
 
       const fillAllBtn = aiActions.createEl("button", {
-        text: "✨ AI 生成全部",
-        title: "根据文章内容和字段描述重新生成全部可写字段",
+        text: t.btnAIFillAll,
+        title: t.btnAIFillAllTitle,
       });
       fillAllBtn.disabled = this.isGeneratingAI;
       fillAllBtn.addEventListener("click", () => {
-        void this.handleAIGenerate(false, fillAllBtn);
+        void this.handleAIGenerate(false);
       });
     }
 
     if (this.resolvedFields.length === 0) {
       this.formContainerEl.createEl("p", {
         cls: "setting-item-description",
-        text: "目标集合未定义 Schema 字段，您可以直接发布或添加自定义字段。",
+        text: t.modalNoSchemaInModal,
       });
     }
 
@@ -397,7 +389,7 @@ export class AstroPublishModal extends Modal {
 
       const badge = header.createSpan({
         cls: `astro-pub-source-badge source-${item.source}`,
-        text: SOURCE_BADGE_LABELS[item.source],
+        text: t.sourceBadgeLabels[item.source],
       });
       if (item.sourceDetail) {
         badge.setAttr("title", item.sourceDetail);
@@ -424,14 +416,14 @@ export class AstroPublishModal extends Modal {
         toggleWrap.createSpan({ text: cb.checked ? "true" : "false" });
         cb.addEventListener("change", () => {
           item.source = "manual";
-          badge.setText(SOURCE_BADGE_LABELS.manual);
+          badge.setText(t.sourceBadgeLabels.manual);
           toggleWrap.querySelector("span")!.setText(cb.checked ? "true" : "false");
           updateValidation(cb.checked);
         });
       } else if (field.type === "enum" && field.enumValues?.length) {
         const select = row.createEl("select", { cls: "astro-pub-input" });
         if (!field.required) {
-          select.createEl("option", { value: "", text: "-- 未选择 --" });
+          select.createEl("option", { value: "", text: t.modalSelectEmptyOption });
         }
         for (const opt of field.enumValues) {
           select.createEl("option", { value: opt, text: opt });
@@ -439,7 +431,7 @@ export class AstroPublishModal extends Modal {
         select.value = currentVal !== undefined ? String(currentVal) : "";
         select.addEventListener("change", () => {
           item.source = "manual";
-          badge.setText(SOURCE_BADGE_LABELS.manual);
+          badge.setText(t.sourceBadgeLabels.manual);
           updateValidation(select.value || undefined);
         });
       } else if (field.name === "description" || field.name === "summary") {
@@ -450,7 +442,7 @@ export class AstroPublishModal extends Modal {
         textarea.value = currentVal !== undefined ? String(currentVal) : "";
         textarea.addEventListener("input", () => {
           item.source = "manual";
-          badge.setText(SOURCE_BADGE_LABELS.manual);
+          badge.setText(t.sourceBadgeLabels.manual);
           updateValidation(textarea.value);
         });
       } else {
@@ -459,7 +451,7 @@ export class AstroPublishModal extends Modal {
           cls: "astro-pub-input",
         });
         if (field.type === "array") {
-          input.placeholder = "逗号分隔，如: astro, obsidian";
+          input.placeholder = t.modalArrayPlaceholder;
           input.value = Array.isArray(currentVal)
             ? currentVal.join(", ")
             : currentVal !== undefined
@@ -469,12 +461,12 @@ export class AstroPublishModal extends Modal {
           input.placeholder =
             field.type === "date"
               ? "YYYY-MM-DD"
-              : field.description ?? `输入 ${field.name}`;
+              : field.description ?? t.modalInputPlaceholder(field.name);
           input.value = currentVal !== undefined ? String(currentVal) : "";
         }
         input.addEventListener("input", () => {
           item.source = "manual";
-          badge.setText(SOURCE_BADGE_LABELS.manual);
+          badge.setText(t.sourceBadgeLabels.manual);
           updateValidation(input.value);
         });
       }
@@ -510,6 +502,7 @@ export class AstroPublishModal extends Modal {
 
   private async refreshAttachmentPreview(): Promise<void> {
     if (!this.previewContainerEl) return;
+    const t = this.plugin.getStrings();
     this.previewContainerEl.empty();
 
     const col = this.getActiveCollection();
@@ -523,7 +516,7 @@ export class AstroPublishModal extends Modal {
     });
 
     this.previewContainerEl.createEl("h3", {
-      text: `本地附件与内容检查 (${preview.attachments.length} 个附件)`,
+      text: t.modalAttachmentsHeading(preview.attachments.length),
     });
 
     if (preview.attachments.length > 0) {
@@ -541,21 +534,22 @@ export class AstroPublishModal extends Modal {
     } else {
       this.previewContainerEl.createEl("p", {
         cls: "setting-item-description",
-        text: "未检测到需要打包上传的本地附件。",
+        text: t.modalNoAttachments,
       });
     }
 
     if (preview.warnings.length > 0) {
       const warnBox = this.previewContainerEl.createDiv({ cls: "astro-pub-warn-text" });
-      warnBox.setText(`转换提示: ${preview.warnings.join("；")}`);
+      warnBox.setText(t.modalConversionWarnings(preview.warnings.join("; ")));
     }
   }
 
   private async handlePublish(): Promise<void> {
     if (this.isPublishing) return;
+    const t = this.plugin.getStrings();
 
     if (!isValidCleanSlug(this.slug)) {
-      new Notice("文章目录名无效：不能包含空格或特殊字符，仅允许字母/文字、数字和连字符 (-)。");
+      new Notice(t.noticeInvalidSlugPublish);
       return;
     }
 
@@ -566,14 +560,14 @@ export class AstroPublishModal extends Modal {
     for (const field of col.fields) {
       const check = validateFieldValue(finalFrontmatter[field.name], field);
       if (!check.valid) {
-        new Notice(check.error ?? `字段 ${field.name} 校验失败`);
+        new Notice(check.error ?? t.noticeValidationFailed(field.name));
         return;
       }
     }
 
     this.isPublishing = true;
     this.publishBtnEl.disabled = true;
-    this.publishBtnEl.setText("正在发布...");
+    this.publishBtnEl.setText(t.btnPublishing);
 
     try {
       const converted = await convertNoteToAstroMarkdown({
@@ -616,27 +610,27 @@ export class AstroPublishModal extends Modal {
       await this.plugin.saveSettings();
 
       new Notice(
-        `${this.isOverwrite ? "覆盖更新" : "发布"}成功: ${result.articleFolderPath}/index.md (附件 ${
+        t.noticePublishSuccess(
+          this.isOverwrite,
+          result.articleFolderPath,
           converted.attachments.length
-        } 个)`
+        )
       );
       this.close();
     } catch (err) {
-      new Notice(`发布失败: ${(err as Error).message}`);
+      new Notice(t.noticePublishFailed((err as Error).message));
     } finally {
       this.isPublishing = false;
       if (this.publishBtnEl) {
         this.publishBtnEl.disabled = false;
-        this.publishBtnEl.setText("发布到 GitHub");
+        this.publishBtnEl.setText(t.btnPublish);
       }
     }
   }
 
-  private async handleAIGenerate(
-    onlyMissing: boolean,
-    triggerBtn: HTMLButtonElement
-  ): Promise<void> {
+  private async handleAIGenerate(onlyMissing: boolean): Promise<void> {
     if (this.isGeneratingAI) return;
+    const t = this.plugin.getStrings();
 
     const col = this.getActiveCollection();
     const fieldsWithDescriptions = applyCustomFieldDescriptions(
@@ -660,11 +654,10 @@ export class AstroPublishModal extends Modal {
           .map((f) => f.name);
 
     if (targetFieldNames.length === 0) {
-      new Notice("当前没有需要 AI 补全的空字段。");
+      new Notice(t.noticeNoEmptyFieldsForAI);
       return;
     }
 
-    const originalLabel = triggerBtn.textContent ?? "AI 生成";
     this.isGeneratingAI = true;
     this.renderFrontmatterForm();
 
@@ -694,7 +687,7 @@ export class AstroPublishModal extends Modal {
         this.manualValues[item.field.name] = coerced;
         item.value = coerced;
         item.source = "ai";
-        item.sourceDetail = `AI 生成 (${this.plugin.settings.ai.model})`;
+        item.sourceDetail = t.aiSourceDetail(this.plugin.settings.ai.model);
         item.valid = check.valid;
         item.validationError = check.error;
         updatedCount++;
@@ -705,13 +698,12 @@ export class AstroPublishModal extends Modal {
         this.updateSlugStatusUI();
       }
 
-      new Notice(`AI 已生成并更新 ${updatedCount} 个字段。`);
+      new Notice(t.noticeAIGenerated(updatedCount));
     } catch (err) {
       new Notice((err as Error).message);
     } finally {
       this.isGeneratingAI = false;
       this.renderFrontmatterForm();
-      void originalLabel;
     }
   }
 }

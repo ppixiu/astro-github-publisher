@@ -1,26 +1,82 @@
-import { MarkdownView, Notice, Plugin, TFile } from "obsidian";
+import {
+  getLanguage,
+  MarkdownView,
+  moment,
+  Notice,
+  Plugin,
+  setTooltip,
+  TFile,
+} from "obsidian";
 import { OpenAICompatibleClient } from "./ai/openai-client";
 import { splitFrontmatterAndBody } from "./frontmatter/smart-mapper";
 import { GitHubAstroClient } from "./github/client";
+import { getLocaleStrings, type LocaleStrings } from "./i18n";
 import type { AttachmentResolver } from "./markdown/astro-converter";
 import { DEFAULT_SETTINGS } from "./settings-defaults";
 import type { AstroRepoConfig, NoteContext, PluginSettings } from "./types";
 import { AstroPublishModal } from "./ui/publish-modal";
 import { AstroPublisherSettingTab } from "./ui/settings-tab";
 
+const CMD_PUBLISH_ID = "publish-active-note-to-astro-github";
+const CMD_REFRESH_ID = "refresh-astro-repo-config";
+
 export default class AstroGitHubPublisherPlugin extends Plugin {
   settings: PluginSettings = DEFAULT_SETTINGS;
+  private ribbonIconEl: HTMLElement | null = null;
+
+  getStrings(): LocaleStrings {
+    const appLang =
+      typeof getLanguage === "function" ? getLanguage() : moment.locale();
+    return getLocaleStrings(this.settings.language, appLang);
+  }
 
   async onload(): Promise<void> {
     await this.loadSettings();
 
-    this.addRibbonIcon("upload-cloud", "发布到 Astro GitHub", () => {
-      void this.openPublishModalForActiveNote();
-    });
+    const strings = this.getStrings();
+    this.ribbonIconEl = this.addRibbonIcon(
+      "upload-cloud",
+      strings.ribbonPublish,
+      () => {
+        void this.openPublishModalForActiveNote();
+      }
+    );
+
+    this.registerCommands();
+
+    this.registerEvent(
+      this.app.workspace.on("file-menu", (menu, file) => {
+        if (file instanceof TFile && file.extension === "md") {
+          menu.addItem((item) => {
+            item
+              .setTitle(this.getStrings().fileMenuPublish)
+              .setIcon("upload-cloud")
+              .onClick(() => {
+                void this.openPublishModalForFile(file);
+              });
+          });
+        }
+      })
+    );
+
+    this.addSettingTab(new AstroPublisherSettingTab(this.app, this));
+  }
+
+  registerCommands(): void {
+    const strings = this.getStrings();
+
+    if (typeof this.removeCommand === "function") {
+      this.removeCommand(CMD_PUBLISH_ID);
+      this.removeCommand(CMD_REFRESH_ID);
+    }
+
+    if (this.ribbonIconEl) {
+      setTooltip(this.ribbonIconEl, strings.ribbonPublish);
+    }
 
     this.addCommand({
-      id: "publish-active-note-to-astro-github",
-      name: "Publish current note to Astro GitHub",
+      id: CMD_PUBLISH_ID,
+      name: strings.commandPublishNote,
       checkCallback: (checking: boolean) => {
         const activeFile = this.app.workspace.getActiveFile();
         if (!activeFile || activeFile.extension !== "md") {
@@ -34,36 +90,20 @@ export default class AstroGitHubPublisherPlugin extends Plugin {
     });
 
     this.addCommand({
-      id: "refresh-astro-repo-config",
-      name: "Detect / refresh Astro repository config",
+      id: CMD_REFRESH_ID,
+      name: strings.commandRefreshConfig,
       callback: () => {
         void (async () => {
+          const s = this.getStrings();
           try {
             const config = await this.refreshAstroRepoConfig();
-            new Notice(`Astro 配置刷新成功，共发现 ${config.collections.length} 个集合。`);
+            new Notice(s.noticeConfigRefreshed(config.collections.length));
           } catch (err) {
-            new Notice(`刷新失败: ${(err as Error).message}`);
+            new Notice(s.noticeRefreshFailed((err as Error).message));
           }
         })();
       },
     });
-
-    this.registerEvent(
-      this.app.workspace.on("file-menu", (menu, file) => {
-        if (file instanceof TFile && file.extension === "md") {
-          menu.addItem((item) => {
-            item
-              .setTitle("发布到 Astro GitHub")
-              .setIcon("upload-cloud")
-              .onClick(() => {
-                void this.openPublishModalForFile(file);
-              });
-          });
-        }
-      })
-    );
-
-    this.addSettingTab(new AstroPublisherSettingTab(this.app, this));
   }
 
   async loadSettings(): Promise<void> {
@@ -71,6 +111,7 @@ export default class AstroGitHubPublisherPlugin extends Plugin {
     this.settings = {
       ...DEFAULT_SETTINGS,
       ...saved,
+      language: saved?.language ?? DEFAULT_SETTINGS.language,
       github: {
         ...DEFAULT_SETTINGS.github,
         ...(saved?.github ?? {}),
@@ -133,7 +174,7 @@ export default class AstroGitHubPublisherPlugin extends Plugin {
     const view = this.app.workspace.getActiveViewOfType(MarkdownView);
     const file = view?.file ?? this.app.workspace.getActiveFile();
     if (!file || file.extension !== "md") {
-      new Notice("请先打开一篇 Markdown 笔记后再发布。");
+      new Notice(this.getStrings().noticeOpenMarkdownFirst);
       return;
     }
     await this.openPublishModalForFile(file);
@@ -161,7 +202,7 @@ export default class AstroGitHubPublisherPlugin extends Plugin {
 
   private async openPublishModalForFile(file: TFile): Promise<void> {
     if (!this.settings.github.token || !this.settings.github.owner || !this.settings.github.repo) {
-      new Notice("请先在插件设置中配置 GitHub Token、仓库所有者和仓库名称。");
+      new Notice(this.getStrings().noticeConfigureGitHubFirst);
       return;
     }
 

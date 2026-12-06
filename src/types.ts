@@ -1,3 +1,6 @@
+export type LanguageSetting = "auto" | "zh" | "en";
+export type ResolvedLocale = "zh" | "en";
+
 export type SchemaFieldType =
   | "string"
   | "number"
@@ -103,6 +106,7 @@ export interface AISettings {
 }
 
 export interface PluginSettings {
+  language: LanguageSetting;
   github: GitHubSettings;
   ai: AISettings;
   selectedCollection: string;

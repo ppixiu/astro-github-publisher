@@ -40,6 +40,7 @@ export const DEFAULT_AUTO_FILL_RULES: AutoFillRule[] = [
 ];
 
 export const DEFAULT_SETTINGS: PluginSettings = {
+  language: "auto",
   github: {
     token: "",
     owner: "",
